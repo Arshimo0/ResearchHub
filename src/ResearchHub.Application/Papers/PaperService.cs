@@ -192,7 +192,10 @@ namespace ResearchHub.Application.Papers
             paper.AddedByUserId,
             names.Of(paper.AddedByUserId),
             paper.CreatedAt,
-            paper.Tags.Select(t => new TagDto(t.Id, t.Name)).ToList());
+            paper.Tags
+            .OrderBy(t => t.Name, StringComparer.Ordinal)
+            .Select(t => new TagDto(t.Id, t.Name))
+            .ToList());
     }
 }
     

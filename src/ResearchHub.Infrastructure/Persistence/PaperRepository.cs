@@ -44,7 +44,10 @@ namespace ResearchHub.Infrastructure.Persistence
                     query = query.Where(p => p.PublicationDate <= filter.ToDate.Value);
             }
 
-            return await query.ToListAsync();
+            return await query
+            .OrderByDescending(p => p.CreatedAt).ThenBy(p => p.Id)
+            .ThenBy(p => p.Id)
+            .ToListAsync();
         }
         public Task AddAsync(ResearchPaper paper)
         {
@@ -74,7 +77,7 @@ namespace ResearchHub.Infrastructure.Persistence
             }
 
             return await query
-                .OrderByDescending(p => p.CreatedAt)
+                .OrderByDescending(p => p.CreatedAt).ThenBy(p => p.Id)
                 .Take(limit)
                 .ToListAsync();
         }

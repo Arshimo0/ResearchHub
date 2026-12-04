@@ -125,6 +125,8 @@ namespace ResearchHub.Application.Projects
                 project.Status,
                 project.CreatedAt,
                 project.Members
+                    .OrderBy(m => m.JoinedAt)
+                    .ThenBy(m => m.UserId)
                     .Select(m => new ProjectMemberDto(m.UserId, names.Of(m.UserId), m.ProjectRole, m.JoinedAt))
                     .ToList());
         }

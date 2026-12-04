@@ -23,7 +23,7 @@ namespace ResearchHub.Infrastructure.Persistence
         public async Task<IReadOnlyList<Note>> GetByPaperIdAsync(Guid paperId) =>
             await _dbContext.Notes
                 .Where(n => n.PaperId == paperId)
-                .OrderBy(n => n.CreatedAt)
+                .OrderBy(n => n.CreatedAt).ThenBy(n => n.Id)
                 .ToListAsync();
 
         public Task AddAsync(Note note)

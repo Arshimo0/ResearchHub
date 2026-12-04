@@ -23,7 +23,7 @@ namespace ResearchHub.Infrastructure.Persistence
         public async Task<IReadOnlyList<ResearchTask>> GetByProjectIdAsync(Guid projectId) =>
             await _dbContext.ResearchTasks
                 .Where(t => t.ProjectId == projectId)
-                .OrderBy(t => t.CreatedAt)
+                .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id)
                 .ToListAsync();
 
         public Task AddAsync(ResearchTask task)
