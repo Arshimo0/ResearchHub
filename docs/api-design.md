@@ -178,6 +178,13 @@ Paper:
   "tags": [ { "id": "…", "name": "transformers" } ]
 }
 ```
+## Tags
+
+| Method | Route | Allowed | Success |
+|---|---|---|---|
+| GET | `/api/projects/{projectId}/tags` | Members | `200` list |
+
+Lists every tag in the project, alphabetically, with the number of papers that use it: `{ id, name, paperCount }`. A tag stays in the list with a `paperCount` of `0` after its last paper loses it or is deleted, because tags are created on first use and never removed automatically.
 
 ## Notes
 

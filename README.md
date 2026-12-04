@@ -132,6 +132,7 @@ Everything except `register`, `login`, `refresh` and `health` requires `Authoriz
 | Users | `GET /api/users/me`, `PUT /api/users/me`, `GET /api/users/lookup?email=` |
 | Projects | `GET /api/projects`, `POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}`, `POST /api/projects/{id}/members`, `DELETE /api/projects/{id}/members/{userId}` |
 | Papers | `GET/POST /api/projects/{projectId}/papers` (filters: `tag`, `author`, `from`, `to`), `GET /api/papers/search?query=&projectId=`, `GET/PUT/DELETE /api/papers/{id}`, `POST /api/papers/{id}/tags`, `DELETE /api/papers/{id}/tags/{tagId}` |
+| Tags | `GET /api/projects/{projectId}/tags` |
 | Notes | `GET/POST /api/papers/{paperId}/notes`, `PUT/DELETE /api/notes/{id}` |
 | Tasks | `GET/POST /api/projects/{projectId}/tasks`, `GET/PUT/DELETE /api/tasks/{id}`, `PUT /api/tasks/{id}/assignee`, `PATCH /api/tasks/{id}/status` |
 | Health | `GET /api/health` |
