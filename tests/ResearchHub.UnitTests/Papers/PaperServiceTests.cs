@@ -194,5 +194,21 @@ namespace ResearchHub.UnitTests.Papers
                 null,
                 50), Times.Once);
         }
+        [Fact]
+        public async Task GetByIdAsync_ListsTagsAlphabetically()
+        {
+            var userId = Guid.NewGuid();
+            var project = CreateProjectWithMember(userId);
+            var paper = new ResearchPaper(project.Id, "Title", "Authors", "abstract", null, null, null, userId);
+            foreach (var name in new[] { "zeta", "alpha", "mid" })
+                paper.AddTag(new Tag(project.Id, name));
+
+            _paperRepository.Setup(r => r.GetByIdAsync(paper.Id)).ReturnsAsync(paper);
+            _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+            var result = await _sut.GetByIdAsync(paper.Id, userId);
+
+            Assert.Equal(new[] { "alpha", "mid", "zeta" }, result.Tags.Select(t => t.Name));
+        }
     }
 }

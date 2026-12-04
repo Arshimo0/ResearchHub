@@ -19,6 +19,7 @@ All routes live under `/api`. For interactive exploration, Swagger UI is served 
 
 - **Normalisation:** strings are trimmed. Emails and tag names are lowercased.
 - **Pagination:** none yet. List endpoints return everything the caller may see, except search, which is capped at 50.
+- **Ordering:** every list has a fixed order, with ties broken by id. A project's papers and search results are newest first. Notes and tasks are oldest first. A project's members are in the order they joined, and a paper's tags are alphabetical.
 - **Created resources** return `201` with a `Location` header. Deletes return `204`.
 
 ## Errors
