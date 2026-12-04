@@ -25,5 +25,20 @@ namespace ResearchHub.Infrastructure.Persistence
             _dbContext.Tags.Add(tag);
             return Task.CompletedTask;
         }
+        public async Task<IReadOnlyList<TagWithCount>> GetWithPaperCountsAsync(Guid projectId)
+        {
+            // One query: for each tag, count the papers that carry it (through the PaperTags join table).
+            var rows = await _dbContext.Tags
+                .AsNoTracking()
+                .Where(t => t.ProjectId == projectId)
+                .Select(t => new
+                {
+                    Tag = t,
+                    PaperCount = _dbContext.ResearchPapers.Count(p => p.Tags.Any(x => x.Id == t.Id)),
+                })
+                .ToListAsync();
+
+            return rows.Select(r => new TagWithCount(r.Tag, r.PaperCount)).ToList();
+        }
     }
 }
