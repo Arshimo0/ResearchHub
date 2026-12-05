@@ -132,7 +132,7 @@ Project:
 |---|---|---|---|
 | POST | `/api/projects/{projectId}/papers` | Members | `201` paper |
 | GET | `/api/projects/{projectId}/papers` | Members | `200` list |
-| GET | `/api/papers/search` | Any user | `200` list |
+| GET | `/api/papers/search` | Any user | `200` search result |
 | GET | `/api/papers/{id}` | Members | `200` paper |
 | PUT | `/api/papers/{id}` | Members | `200` paper |
 | DELETE | `/api/papers/{id}` | Members | `204` |
@@ -166,7 +166,7 @@ Project:
 
 - Searches title, authors and abstract across every project you belong to. `projectId` narrows it to one project.
 - `query` is required, 2 to 100 characters. It is split into words (at most 5 are used), and every word must match somewhere.
-- Results are newest first, capped at 50. Papers from projects you are not in are never returned, and there is no `403` for them.
+- Results are newest first, at most 50 at a time. The response is `{ "items": [ …papers… ], "total": 132, "limit": 50 }`, where `total` is how many papers match in all, so a client can say "showing 50 of 132". Papers from projects you are not in are never returned or counted, and there is no `403` for them.
 
 Paper:
 

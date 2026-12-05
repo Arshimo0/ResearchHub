@@ -165,7 +165,7 @@ namespace ResearchHub.Application.Papers
             var names = await UserNames.LoadAsync(_userRepository, new[] { paper.AddedByUserId });
             return ToDto(paper, names);
         }
-        public async Task<IReadOnlyList<PaperDto>> SearchAsync(PaperSearchRequest request, Guid currentUserId)
+        public async Task<PaperSearchResult> SearchAsync(PaperSearchRequest request, Guid currentUserId)
         {
             await _searchValidator.ValidateOrThrowAsync(request);
 
@@ -174,10 +174,13 @@ namespace ResearchHub.Application.Papers
                 .Take(MaxSearchTerms)
                 .ToList();
 
-            var papers = await _paperRepository.SearchAsync(currentUserId, terms, request.ProjectId, MaxSearchResults);
-            var names = await UserNames.LoadAsync(_userRepository, papers.Select(p => p.AddedByUserId));
+            var page = await _paperRepository.SearchAsync(currentUserId, terms, request.ProjectId, MaxSearchResults);
+            var names = await UserNames.LoadAsync(_userRepository, page.Items.Select(p => p.AddedByUserId));
 
-            return papers.Select(p => ToDto(p, names)).ToList();
+            return new PaperSearchResult(
+                page.Items.Select(p => ToDto(p, names)).ToList(),
+                page.Total,
+                MaxSearchResults);
         }
 
         private static PaperDto ToDto(ResearchPaper paper, UserNames names) => new(

@@ -59,7 +59,7 @@ namespace ResearchHub.Infrastructure.Persistence
         {
             _dbContext.ResearchPapers.Remove(paper);
         }
-        public async Task<IReadOnlyList<ResearchPaper>> SearchAsync(Guid userId, IReadOnlyList<string> terms, Guid? projectId, int limit)
+        public async Task<PaperSearchPage> SearchAsync(Guid userId, IReadOnlyList<string> terms, Guid? projectId, int limit)
         {
             var query = _dbContext.ResearchPapers
                 .Include(p => p.Tags)
@@ -76,10 +76,16 @@ namespace ResearchHub.Infrastructure.Persistence
                     p.Title.Contains(t) || p.Authors.Contains(t) || p.Abstract.Contains(t));
             }
 
-            return await query
-                .OrderByDescending(p => p.CreatedAt).ThenBy(p => p.Id)
+            var items = await query
+                .OrderByDescending(p => p.CreatedAt)
+                .ThenBy(p => p.Id)
                 .Take(limit)
                 .ToListAsync();
+
+            // A page that is not full is everything there is, so the count query only runs when it is full.
+            var total = items.Count < limit ? items.Count : await query.CountAsync();
+
+            return new PaperSearchPage(items, total);
         }
     }
 }

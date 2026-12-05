@@ -184,7 +184,7 @@ namespace ResearchHub.UnitTests.Papers
             var userId = Guid.NewGuid();
             _paperRepository
                 .Setup(r => r.SearchAsync(userId, It.IsAny<IReadOnlyList<string>>(), It.IsAny<Guid?>(), It.IsAny<int>()))
-                .ReturnsAsync(new List<ResearchPaper>());
+                .ReturnsAsync(new PaperSearchPage(new List<ResearchPaper>(), 0));
 
             await _sut.SearchAsync(new PaperSearchRequest("  attention   is all you need extra words ", null), userId);
 
@@ -209,6 +209,21 @@ namespace ResearchHub.UnitTests.Papers
             var result = await _sut.GetByIdAsync(paper.Id, userId);
 
             Assert.Equal(new[] { "alpha", "mid", "zeta" }, result.Tags.Select(t => t.Name));
+        }
+        [Fact]
+        public async Task SearchAsync_ReturnsTheMatchesTheTotalAndTheLimit()
+        {
+            var userId = Guid.NewGuid();
+            var paper = new ResearchPaper(Guid.NewGuid(), "Attention Is All You Need", "Vaswani", "abstract", null, null, null, userId);
+            _paperRepository
+                .Setup(r => r.SearchAsync(userId, It.IsAny<IReadOnlyList<string>>(), null, 50))
+                .ReturnsAsync(new PaperSearchPage(new List<ResearchPaper> { paper }, 132));
+
+            var result = await _sut.SearchAsync(new PaperSearchRequest("attention", null), userId);
+
+            Assert.Equal("Attention Is All You Need", Assert.Single(result.Items).Title);
+            Assert.Equal(132, result.Total);
+            Assert.Equal(50, result.Limit);
         }
     }
 }

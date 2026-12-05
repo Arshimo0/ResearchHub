@@ -1,6 +1,13 @@
 import { filterToSearchParams } from '../lib/paperFilter'
-import { errorMessage, request } from './client'
-import type { AddTagRequest, CreatePaperRequest, Paper, PaperFilter, UpdatePaperRequest } from './types'
+import { ContractError, errorMessage, request } from './client'
+import type {
+  AddTagRequest,
+  CreatePaperRequest,
+  Paper,
+  PaperFilter,
+  PaperSearchResult,
+  UpdatePaperRequest,
+} from './types'
 
 export const paperKeys = {
   all: ['papers'] as const,
@@ -20,7 +27,16 @@ export const papersApi = {
     )
   },
   get: (id: string) => request<Paper>(paperPath(id)),
-  search: (query: string) => request<Paper[]>(`/api/papers/search?query=${encodeURIComponent(query)}`),
+  search: async (query: string) => {
+    const result = await request<PaperSearchResult>(`/api/papers/search?query=${encodeURIComponent(query)}`)
+
+    // The shape changed from a plain list, so check it instead of crashing a screen if an older server answers.
+    if (!Array.isArray(result?.items) || typeof result.total !== 'number' || typeof result.limit !== 'number') {
+      throw new ContractError('The server sent search results in a format this app does not understand.')
+    }
+
+    return result
+  },
   create: (projectId: string, body: CreatePaperRequest) =>
     request<Paper>(`/api/projects/${encodeURIComponent(projectId)}/papers`, { method: 'POST', body }),
   update: (id: string, body: UpdatePaperRequest) => request<Paper>(paperPath(id), { method: 'PUT', body }),

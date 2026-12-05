@@ -108,15 +108,16 @@ namespace ResearchHub.IntegrationTests
             _client.DefaultRequestHeaders.Authorization = new("Bearer", tokenA);
 
             var all = await _client.GetAsync("/api/papers/search?query=quantum");
-            Assert.Equal(HttpStatusCode.OK, all.StatusCode);
-            var allPapers = await all.Content.ReadJsonAsync<List<PaperDto>>();
-            Assert.Equal(2, allPapers!.Count);
+            var allResult = await all.Content.ReadJsonAsync<PaperSearchResult>();
+            var allPapers = allResult!.Items;
+            Assert.Equal(2, allPapers.Count);
+            Assert.Equal(2, allResult.Total);
             Assert.DoesNotContain(allPapers, p => p.Title == "Quantum Secrets");
 
             // every word must match somewhere: only the second paper has both words
             var both = await _client.GetAsync("/api/papers/search?query=quantum%20computing");
-            var bothPapers = await both.Content.ReadJsonAsync<List<PaperDto>>();
-            Assert.Equal("Advanced Topics", Assert.Single(bothPapers!).Title);
+            var bothPapers = (await both.Content.ReadJsonAsync<PaperSearchResult>())!.Items;
+            Assert.Equal("Advanced Topics", Assert.Single(bothPapers).Title);
         }
 
         [Fact]
@@ -137,8 +138,8 @@ namespace ResearchHub.IntegrationTests
             var response = await _client.GetAsync($"/api/papers/search?query=graph&projectId={projectTwo.Id}");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-            var papers = await response.Content.ReadJsonAsync<List<PaperDto>>();
-            Assert.Equal("Graph Neural Networks", Assert.Single(papers!).Title);
+            var papers = (await response.Content.ReadJsonAsync<PaperSearchResult>())!.Items;
+            Assert.Equal("Graph Neural Networks", Assert.Single(papers).Title);
         }
 
         [Fact]
@@ -172,6 +173,31 @@ namespace ResearchHub.IntegrationTests
 
             var updated = await response.Content.ReadJsonAsync<PaperDto>();
             Assert.Equal("survey", Assert.Single(updated!.Tags).Name);
+        }
+        [Fact]
+        public async Task Search_ReportsTheTotalWhenResultsAreCapped_AndKeepsTheNewest()
+        {
+            var token = await RegisterAndGetTokenAsync("search5@example.com");
+            var project = await CreateProjectAsync(token, "Cap Project");
+
+            _client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+            const int created = 52;
+            for (var i = 1; i <= created; i++)
+            {
+                var response = await _client.PostAsJsonAsync($"/api/projects/{project.Id}/papers",
+                    new CreatePaperRequest($"Scaling study {i}", "Tester", "abstract", null, null, null, null));
+                Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            }
+
+            var search = await _client.GetAsync("/api/papers/search?query=scaling");
+            Assert.Equal(HttpStatusCode.OK, search.StatusCode);
+            var result = (await search.Content.ReadJsonAsync<PaperSearchResult>())!;
+
+            Assert.Equal(created, result.Total);
+            Assert.Equal(50, result.Limit);
+            Assert.Equal(50, result.Items.Count);
+            Assert.Equal("Scaling study 52", result.Items[0].Title);
+            Assert.DoesNotContain(result.Items, p => p.Title == "Scaling study 1" || p.Title == "Scaling study 2");
         }
     }
 }

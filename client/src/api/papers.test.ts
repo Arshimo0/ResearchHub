@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from './client'
+import { ApiError, ContractError } from './client'
 import { TagUpdateError, papersApi, savePaperChanges } from './papers'
 import type { Paper, UpdatePaperRequest } from './types'
 
@@ -134,11 +134,20 @@ describe('listForProject', () => {
 describe('search', () => {
   const fetchMock = vi.fn()
 
+  const respondWith = (body: unknown) =>
+    fetchMock.mockImplementationOnce(
+      async () =>
+        new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+    )
+
   beforeEach(() => {
     fetchMock.mockReset()
     fetchMock.mockImplementation(
       async () =>
-        new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }),
+        new Response('{"items":[],"total":0,"limit":50}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
     )
     vi.stubGlobal('fetch', fetchMock)
   })
@@ -159,5 +168,24 @@ describe('search', () => {
     expect(String(fetchMock.mock.calls[0][0])).toBe(
       'http://api.test/api/papers/search?query=c%2B%2B%20%26%20%22x%22',
     )
+  })
+
+  it('returns the matches with the total and the limit', async () => {
+    respondWith({ items: [paper], total: 132, limit: 50 })
+
+    await expect(papersApi.search('attention')).resolves.toEqual({ items: [paper], total: 132, limit: 50 })
+  })
+
+  it.each([
+    ['a plain list, as older servers sent', []],
+    ['a result with no total', { items: [], limit: 50 }],
+    ['a result whose items are not a list', { items: 'nope', total: 0, limit: 50 }],
+  ])('rejects %s', async (_description, body) => {
+    respondWith(body)
+
+    const failure = papersApi.search('attention')
+
+    await expect(failure).rejects.toBeInstanceOf(ContractError)
+    await expect(failure).rejects.toThrow('format this app does not understand')
   })
 })
