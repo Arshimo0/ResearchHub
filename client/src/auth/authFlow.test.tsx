@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -36,6 +36,7 @@ const authResult = (access = 'access-1', refresh = 'refresh-1'): AuthResult => (
 type Handler = (init: RequestInit) => Response
 const defaultRoutes: Record<string, Handler> = {
   'GET /api/projects': () => json([]),
+  'POST /api/auth/logout': () => new Response(null, { status: 204 }),
 }
 // Answers fake API calls by "METHOD /path". A request nobody expected is
 // recorded and fails the test afterwards, instead of being swallowed as a
@@ -243,5 +244,45 @@ describe('session', () => {
 
     expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
     expect(queryClient.getQueryData(projectKeys.list())).toBeUndefined()
+  })
+
+  it('asks the server to revoke the refresh token when the user logs out', async () => {
+    const logoutBodies: unknown[] = []
+    mockApi({
+      'POST /api/auth/login': () => json(authResult('access-1', 'refresh-1')),
+      'POST /api/auth/logout': (init) => {
+        logoutBodies.push(JSON.parse(String(init.body)))
+        return new Response(null, { status: 204 })
+      },
+    })
+    const user = userEvent.setup()
+    renderApp('/login')
+
+    await logIn(user)
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull()
+    await waitFor(() => expect(logoutBodies).toEqual([{ refreshToken: 'refresh-1' }]))
+  })
+
+  it('still signs the user out when the revoke request cannot reach the server', async () => {
+    mockApi({
+      'POST /api/auth/login': () => json(authResult()),
+      'POST /api/auth/logout': () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+    const user = userEvent.setup()
+    renderApp('/login')
+
+    await logIn(user)
+    await user.click(await screen.findByRole('button', { name: 'Log out' }))
+
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument()
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull()
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/auth/logout'))).toBe(true),
+    )
   })
 })
