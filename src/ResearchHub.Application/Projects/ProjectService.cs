@@ -17,13 +17,17 @@ namespace ResearchHub.Application.Projects
         private readonly IValidator<UpdateProjectRequest> _updateValidator;
         private readonly IValidator<AddMemberRequest> _addMemberValidator;
         private readonly IUserRepository _userRepository;
+        private readonly IValidator<ChangeProjectStatusRequest> _changeStatusValidator;
+        private readonly IValidator<ChangeMemberRoleRequest> _changeRoleValidator;
         public ProjectService(
             IProjectRepository projectRepository,
             IUnitOfWork unitOfWork,
             IValidator<CreateProjectRequest> createValidator,
             IValidator<UpdateProjectRequest> updateValidator,
             IValidator<AddMemberRequest> addMemberValidator,
-            IUserRepository userRepository)
+            IUserRepository userRepository,
+            IValidator<ChangeProjectStatusRequest> changeStatusValidator,
+        IValidator<ChangeMemberRoleRequest> changeRoleValidator)
         {
             _projectRepository = projectRepository;
             _unitOfWork = unitOfWork;
@@ -31,6 +35,8 @@ namespace ResearchHub.Application.Projects
             _updateValidator = updateValidator;
             _addMemberValidator = addMemberValidator;
             _userRepository = userRepository;
+            _changeStatusValidator = changeStatusValidator;
+            _changeRoleValidator = changeRoleValidator;
         }
 
         public async Task<ProjectDto> CreateAsync(CreateProjectRequest request, Guid currentUserId)
@@ -94,6 +100,34 @@ namespace ResearchHub.Application.Projects
             EnsureIsOwner(project, currentUserId);
 
             project.RemoveMember(memberUserId);
+            await _unitOfWork.SaveChangesAsync();
+
+            return await ToDtoAsync(project);
+        }
+   
+        public async Task<ProjectDto> ChangeStatusAsync(
+            Guid projectId, ChangeProjectStatusRequest request, Guid currentUserId)
+        {
+            await _changeStatusValidator.ValidateOrThrowAsync(request);
+
+            var project = await GetProjectOrThrow(projectId);
+            EnsureIsOwner(project, currentUserId);
+
+            project.ChangeStatus(request.Status);
+            await _unitOfWork.SaveChangesAsync();
+
+            return await ToDtoAsync(project);
+        }
+        public async Task<ProjectDto> ChangeMemberRoleAsync(
+            Guid projectId, Guid memberUserId, ChangeMemberRoleRequest request, Guid currentUserId)
+        {
+            await _changeRoleValidator.ValidateOrThrowAsync(request);
+
+            var project = await GetProjectOrThrow(projectId);
+            EnsureIsOwner(project, currentUserId);
+
+            // The domain refuses to demote the last owner, and refuses a user who is not a member.
+            project.ChangeMemberRole(memberUserId, request.Role);
             await _unitOfWork.SaveChangesAsync();
 
             return await ToDtoAsync(project);

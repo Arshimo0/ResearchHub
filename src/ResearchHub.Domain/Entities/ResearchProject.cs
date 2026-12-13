@@ -79,5 +79,9 @@ namespace ResearchHub.Domain.Entities
 
             member.Changerole(newRole);
         }
+        public void ChangeStatus(ProjectStatus status)
+        {
+            Status = status;
+        }
     }
 }
