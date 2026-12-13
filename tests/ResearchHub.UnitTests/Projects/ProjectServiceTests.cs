@@ -25,7 +25,9 @@ public class ProjectServiceTests
             new CreateProjectRequestValidator(),
             new UpdateProjectRequestValidator(),
             new AddMemberRequestValidator(),
-            _userRepository.Object);
+            _userRepository.Object,
+            new ChangeProjectStatusRequestValidator(),
+            new ChangeMemberRoleRequestValidator());
     }
 
     [Fact]
@@ -188,5 +190,136 @@ public class ProjectServiceTests
         var result = await _sut.GetByIdAsync(project.Id, owner.Id);
 
         Assert.Equal("Olivia", result.Members.Single().DisplayName);
+    }
+    [Fact]
+    public async Task ChangeStatusAsync_Owner_ChangesTheStatusAndSaves()
+    {
+        var ownerId = Guid.NewGuid();
+        var project = new ResearchProject("AI Research", "desc", ownerId);
+        _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        var result = await _sut.ChangeStatusAsync(
+            project.Id, new ChangeProjectStatusRequest(ProjectStatus.Archived), ownerId);
+
+        Assert.Equal(ProjectStatus.Archived, result.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangeStatusAsync_NonOwner_ThrowsForbiddenAndLeavesTheStatusAlone()
+    {
+        var ownerId = Guid.NewGuid();
+        var memberId = Guid.NewGuid();
+        var project = new ResearchProject("AI Research", "desc", ownerId);
+        project.AddMember(memberId, ProjectRole.Member);
+        _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            _sut.ChangeStatusAsync(project.Id, new ChangeProjectStatusRequest(ProjectStatus.Archived), memberId));
+
+        Assert.Equal(ProjectStatus.Active, project.Status);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ChangeStatusAsync_UndefinedStatus_ThrowsValidationException()
+    {
+        var ex = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _sut.ChangeStatusAsync(Guid.NewGuid(), new ChangeProjectStatusRequest((ProjectStatus)99), Guid.NewGuid()));
+
+        Assert.Contains("status", ex.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task ChangeStatusAsync_UnknownProject_ThrowsKeyNotFound()
+    {
+        _projectRepository.Setup(r => r.GetByIdAsync(It.IsAny<Guid>())).ReturnsAsync((ResearchProject?)null);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            _sut.ChangeStatusAsync(Guid.NewGuid(), new ChangeProjectStatusRequest(ProjectStatus.Completed), Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task ChangeMemberRoleAsync_OwnerPromotesAMember_Succeeds()
+    {
+        var ownerId = Guid.NewGuid();
+        var memberId = Guid.NewGuid();
+        var project = new ResearchProject("AI Research", "desc", ownerId);
+        project.AddMember(memberId, ProjectRole.Member);
+        _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        var result = await _sut.ChangeMemberRoleAsync(
+            project.Id, memberId, new ChangeMemberRoleRequest(ProjectRole.Owner), ownerId);
+
+        Assert.Equal(ProjectRole.Owner, result.Members.Single(m => m.UserId == memberId).Role);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task ChangeMemberRoleAsync_NonOwner_ThrowsForbidden()
+    {
+        var ownerId = Guid.NewGuid();
+        var memberId = Guid.NewGuid();
+        var project = new ResearchProject("AI Research", "desc", ownerId);
+        project.AddMember(memberId, ProjectRole.Member);
+        _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
+            _sut.ChangeMemberRoleAsync(project.Id, memberId, new ChangeMemberRoleRequest(ProjectRole.Owner), memberId));
+
+        Assert.Equal(ProjectRole.Member, project.Members.Single(m => m.UserId == memberId).ProjectRole);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ChangeMemberRoleAsync_DemotingTheLastOwner_ThrowsAndSavesNothing()
+    {
+        var ownerId = Guid.NewGuid();
+        var project = new ResearchProject("AI Research", "desc", ownerId);
+        _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        await Assert.ThrowsAsync<ResearchHub.Domain.Exceptions.CannotRemoveLastOwnerException>(() =>
+            _sut.ChangeMemberRoleAsync(project.Id, ownerId, new ChangeMemberRoleRequest(ProjectRole.Member), ownerId));
+
+        Assert.Equal(ProjectRole.Owner, project.Members.Single().ProjectRole);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ChangeMemberRoleAsync_AnOwnerCanStepDownWhenAnotherOwnerExists()
+    {
+        var ownerId = Guid.NewGuid();
+        var secondOwnerId = Guid.NewGuid();
+        var project = new ResearchProject("AI Research", "desc", ownerId);
+        project.AddMember(secondOwnerId, ProjectRole.Owner);
+        _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        var result = await _sut.ChangeMemberRoleAsync(
+            project.Id, ownerId, new ChangeMemberRoleRequest(ProjectRole.Member), ownerId);
+
+        Assert.Equal(ProjectRole.Member, result.Members.Single(m => m.UserId == ownerId).Role);
+        Assert.Equal(ProjectRole.Owner, result.Members.Single(m => m.UserId == secondOwnerId).Role);
+    }
+
+    [Fact]
+    public async Task ChangeMemberRoleAsync_SomeoneWhoIsNotAMember_ThrowsInvalidOperation()
+    {
+        var ownerId = Guid.NewGuid();
+        var project = new ResearchProject("AI Research", "desc", ownerId);
+        _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _sut.ChangeMemberRoleAsync(project.Id, Guid.NewGuid(), new ChangeMemberRoleRequest(ProjectRole.Owner), ownerId));
+
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task ChangeMemberRoleAsync_UndefinedRole_ThrowsValidationException()
+    {
+        var ex = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _sut.ChangeMemberRoleAsync(Guid.NewGuid(), Guid.NewGuid(), new ChangeMemberRoleRequest((ProjectRole)99), Guid.NewGuid()));
+
+        Assert.Contains("role", ex.Errors.Keys);
     }
 }

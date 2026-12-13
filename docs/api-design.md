@@ -43,7 +43,7 @@ Every error uses one shape. `detail` appears for most errors, and `errors` appea
 | `401` | Missing, invalid or expired token, or bad credentials |
 | `403` | Authenticated, but not allowed to do this |
 | `404` | The resource does not exist |
-| `409` | Conflict, such as an email already registered, a user who is already a member, or removing a user who is not a member. Removing the last Owner of a project also returns `409`. |
+| `409` | Conflict, such as an email already registered, a user who is already a member, or removing a user who is not a member. Removing or demoting the last Owner of a project also returns 409. |
 | `500` | Unexpected server error. The message is generic. Quote the `traceId` when reporting it. |
 
 ## Health
@@ -110,12 +110,18 @@ User: `{ id, email, displayName, role }`. Lookup: `{ id, email, displayName }`.
 | GET | `/api/projects/{id}` | Members | `200` project |
 | PUT | `/api/projects/{id}` | Owner | `200` project |
 | DELETE | `/api/projects/{id}` | Owner | `204` |
+| PATCH | `/api/projects/{id}/status` | Owner | `200` project |
+| PATCH | `/api/projects/{id}/members/{userId}` | Owner | `200` project |
 | POST | `/api/projects/{id}/members` | Owner | `200` project |
 | DELETE | `/api/projects/{id}/members/{userId}` | Owner | `200` project |
 
 Create and update body: `name` (required, at most 200) and `description` (at most 2000).
 
 Add member body: `{ "userId": "…", "role": "Member" }`. Adding someone who is already a member returns `409`. A project always keeps at least one Owner, so removing the last one returns `409`.
+
+Change status body: `{ "status": "Archived" }`. Any status can be set from any other. A project's status is a label, so a Completed or Archived project can still be edited.
+
+Change role body: `{ "role": "Owner" }`. Setting the role a member already has changes nothing. A project always keeps at least one Owner, so demoting the last one returns `409`. An Owner can demote themselves once another Owner exists, and they lose owner rights from then on. A user who is not a member of the project also returns `409`.
 
 Summary: `{ id, name, description, status, createdAt, memberCount, myRole }`.
 

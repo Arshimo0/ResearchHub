@@ -138,3 +138,4 @@ These are known and deliberately deferred:
 - Dedicated exception types, so broad framework exceptions are not mapped to client-facing statuses.
 - Full-text search and pagination.
 - Hosting and deployment configuration.
+- The "at least one owner" rule is checked in code, so two owners demoting or removing each other at the same instant could both pass the check. An optimistic concurrency token (a row version) on projects would make the second save fail.
