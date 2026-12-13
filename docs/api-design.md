@@ -59,7 +59,7 @@ Every error uses one shape. `detail` appears for most errors, and `errors` appea
 | POST | `/api/auth/register` | none | `200` auth result |
 | POST | `/api/auth/login` | none | `200` auth result |
 | POST | `/api/auth/refresh` | none | `200` auth result |
-
+| POST | `/api/auth/logout` | none | `204` |
 **Register** body:
 
 | Field | Rules |
@@ -71,6 +71,8 @@ Every error uses one shape. `detail` appears for most errors, and `errors` appea
 **Login** body: `email`, `password` (both required). Wrong email and wrong password return the same `401`.
 
 **Refresh** body: `{ "refreshToken": "..." }`. Refresh tokens are single use. A successful refresh returns a new pair and revokes the old token, and reusing an old token returns `401`.
+
+**Logout** body: `{ "refreshToken": "..." }`. It revokes that refresh token, so it can no longer renew a session. It always answers `204`, even for an unknown or already-revoked token, so it cannot be used to discover which tokens exist. The user's other sessions are not affected. An access token that was already issued stays valid until it expires (30 minutes by default), because access tokens are not checked against the database.
 
 **Auth result** (returned by all three):
 

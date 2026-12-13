@@ -17,6 +17,26 @@ namespace ResearchHub.IntegrationTests
         {
             _client = factory.CreateClient();
         }
+        private async Task<AuthResult> RegisterAsync(string email)
+        {
+            var response = await _client.PostAsJsonAsync("/api/auth/register",
+                new RegisterRequest(email, "Logout Tester", "SecurePass123!"));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadJsonAsync<AuthResult>())!;
+        }
+
+        private async Task<AuthResult> LoginAsync(string email)
+        {
+            var response = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "SecurePass123!"));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadJsonAsync<AuthResult>())!;
+        }
+
+        private Task<HttpResponseMessage> LogoutAsync(string refreshToken) =>
+            _client.PostAsJsonAsync("/api/auth/logout", new LogoutRequest(refreshToken));
+
+        private Task<HttpResponseMessage> RefreshAsync(string refreshToken) =>
+            _client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest(refreshToken));
 
         [Fact]
         public async Task Register_WithWeakPassword_Returns400WithFieldErrors()
@@ -55,6 +75,39 @@ namespace ResearchHub.IntegrationTests
             var response = await _client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest("not-a-real-token"));
 
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+            [Fact]
+        public async Task Logout_RevokesTheRefreshToken_SoItCanNoLongerRenewTheSession()
+        {
+            var session = await RegisterAsync("logout1@example.com");
+
+            var logout = await LogoutAsync(session.RefreshToken);
+            Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+            var refresh = await RefreshAsync(session.RefreshToken);
+            Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
+        }
+
+        [Fact]
+        public async Task Logout_AlwaysAnswersNoContent_SoItRevealsNothingAboutWhichTokensExist()
+        {
+            var session = await RegisterAsync("logout2@example.com");
+
+            Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync("a-token-that-never-existed")).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(session.RefreshToken)).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(session.RefreshToken)).StatusCode);
+        }
+
+        [Fact]
+        public async Task Logout_EndsOnlyThatSession_NotTheUsersOtherSessions()
+        {
+            var phone = await RegisterAsync("logout3@example.com");
+            var laptop = await LoginAsync("logout3@example.com");
+
+            Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(phone.RefreshToken)).StatusCode);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(phone.RefreshToken)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(laptop.RefreshToken)).StatusCode);
         }
     }
 }

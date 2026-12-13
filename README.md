@@ -128,7 +128,7 @@ Everything except `register`, `login`, `refresh` and `health` requires `Authoriz
 
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh` |
+| Auth | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` |
 | Users | `GET /api/users/me`, `PUT /api/users/me`, `GET /api/users/lookup?email=` |
 | Projects | `GET /api/projects`, `POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}`, `POST /api/projects/{id}/members`, `DELETE /api/projects/{id}/members/{userId}` |
 | Papers | `GET/POST /api/projects/{projectId}/papers` (filters: `tag`, `author`, `from`, `to`), `GET /api/papers/search?query=&projectId=`, `GET/PUT/DELETE /api/papers/{id}`, `POST /api/papers/{id}/tags`, `DELETE /api/papers/{id}/tags/{tagId}` |
