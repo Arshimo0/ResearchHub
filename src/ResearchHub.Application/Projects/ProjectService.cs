@@ -19,6 +19,7 @@ namespace ResearchHub.Application.Projects
         private readonly IUserRepository _userRepository;
         private readonly IValidator<ChangeProjectStatusRequest> _changeStatusValidator;
         private readonly IValidator<ChangeMemberRoleRequest> _changeRoleValidator;
+        private readonly IResearchTaskRepository _taskRepository;
         public ProjectService(
             IProjectRepository projectRepository,
             IUnitOfWork unitOfWork,
@@ -27,7 +28,8 @@ namespace ResearchHub.Application.Projects
             IValidator<AddMemberRequest> addMemberValidator,
             IUserRepository userRepository,
             IValidator<ChangeProjectStatusRequest> changeStatusValidator,
-        IValidator<ChangeMemberRoleRequest> changeRoleValidator)
+            IValidator<ChangeMemberRoleRequest> changeRoleValidator,
+            IResearchTaskRepository taskRepository)
         {
             _projectRepository = projectRepository;
             _unitOfWork = unitOfWork;
@@ -37,6 +39,7 @@ namespace ResearchHub.Application.Projects
             _userRepository = userRepository;
             _changeStatusValidator = changeStatusValidator;
             _changeRoleValidator = changeRoleValidator;
+            _taskRepository = taskRepository;
         }
 
         public async Task<ProjectDto> CreateAsync(CreateProjectRequest request, Guid currentUserId)
@@ -99,7 +102,17 @@ namespace ResearchHub.Application.Projects
 
             EnsureIsOwner(project, currentUserId);
 
+            // The domain refuses first (the last owner, or someone who is not a member),
+            // so nothing below runs for a refused removal.
             project.RemoveMember(memberUserId);
+
+            // Someone who has left can no longer change a task's status, so unfinished work must not stay
+            // assigned to them. Finished tasks keep their assignee as a record. Both changes are saved
+            // together, in one transaction.
+            var openTasks = await _taskRepository.GetOpenAssignedToAsync(projectId, memberUserId);
+            foreach (var task in openTasks)
+                task.Unassign();
+
             await _unitOfWork.SaveChangesAsync();
 
             return await ToDtoAsync(project);
