@@ -87,6 +87,7 @@ Two further points:
 ## 7. Validation and error handling
 
 - **Validation** uses FluentValidation. Validators sit in the Application layer and run at the top of each service method, so they apply to every caller and can be unit-tested without HTTP. Length limits mirror the database column sizes, so over-long input becomes a clear 400 instead of a database error.
+- **Validation wording** is set in one place (`ValidationMessages`), which replaces the library's default sentences and field names ("DOI or URL", "Display name") and forces English, so messages never depend on the server's operating system language. The library keeps these settings in global state, so they are applied once at startup, and tests pin the exact wording.
 - The domain constructors keep their own guards. The two layers do different jobs: validators give clients precise per-field messages, and the domain protects its invariants regardless of who calls it.
 - **One error shape** everywhere, in the style of RFC 7807: `title`, `status`, `traceId`, plus `detail` or per-field `errors`. ASP.NET Core's own model-binding failures (malformed JSON, wrong types) are routed into the same shape.
 - **Exception mapping** is centralised in one middleware, so controllers contain no try/catch blocks.

@@ -36,6 +36,7 @@ Every error uses one shape. `detail` appears for most errors, and `errors` appea
   }
 }
 ```
+Validation messages are short sentences that name the field, such as `Name is required.`, `Password must be at least 8 characters.` and `Enter a valid email address.`. They are always in English. Clients should rely on the field names under `errors`, not on the wording, which may be improved.
 
 | Status | Meaning |
 |---|---|

@@ -109,5 +109,18 @@ namespace ResearchHub.IntegrationTests
             Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(phone.RefreshToken)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(laptop.RefreshToken)).StatusCode);
         }
+        [Fact]
+        public async Task ValidationErrors_ReadNaturally_ForEveryFieldAtOnce()
+        {
+            var response = await _client.PostAsJsonAsync("/api/auth/register", new RegisterRequest("nope", "", "123"));
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains("Enter a valid email address.", body);
+            Assert.Contains("Display name is required.", body);
+            Assert.Contains("Password must be at least 8 characters.", body);
+            Assert.DoesNotContain("must not be empty", body);
+            Assert.DoesNotContain("You entered", body);
+        }
     }
 }
