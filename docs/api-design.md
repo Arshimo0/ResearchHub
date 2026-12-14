@@ -123,6 +123,8 @@ Change status body: `{ "status": "Archived" }`. Any status can be set from any o
 
 Change role body: `{ "role": "Owner" }`. Setting the role a member already has changes nothing. A project always keeps at least one Owner, so demoting the last one returns `409`. An Owner can demote themselves once another Owner exists, and they lose owner rights from then on. A user who is not a member of the project also returns `409`.
 
+Removing a member also unassigns every unfinished task (To do or In progress) that was assigned to them in that project, in the same transaction, because someone who has left can no longer change a task's status. Finished tasks keep their assignee as a record of who did the work. Papers, notes and tasks the member created stay, and their tasks in other projects are untouched.
+
 Summary: `{ id, name, description, status, createdAt, memberCount, myRole }`.
 
 Project:

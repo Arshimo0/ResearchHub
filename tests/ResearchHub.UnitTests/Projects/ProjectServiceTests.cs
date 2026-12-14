@@ -13,11 +13,16 @@ public class ProjectServiceTests
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
     private readonly ProjectService _sut;
     private readonly Mock<IUserRepository> _userRepository = new();
+    private readonly Mock<IResearchTaskRepository> _taskRepository = new();
     public ProjectServiceTests()
     {
         _userRepository
-        .Setup(r => r.GetByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>()))
-        .ReturnsAsync(new List<User>());
+            .Setup(r => r.GetByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>()))
+            .ReturnsAsync(new List<User>());
+
+        _taskRepository
+            .Setup(r => r.GetOpenAssignedToAsync(It.IsAny<Guid>(), It.IsAny<Guid>()))
+            .ReturnsAsync(new List<ResearchTask>());
 
         _sut = new ProjectService(
             _projectRepository.Object,
@@ -27,7 +32,8 @@ public class ProjectServiceTests
             new AddMemberRequestValidator(),
             _userRepository.Object,
             new ChangeProjectStatusRequestValidator(),
-            new ChangeMemberRoleRequestValidator());
+            new ChangeMemberRoleRequestValidator(),
+            _taskRepository.Object);
     }
 
     [Fact]
@@ -321,5 +327,43 @@ public class ProjectServiceTests
             _sut.ChangeMemberRoleAsync(Guid.NewGuid(), Guid.NewGuid(), new ChangeMemberRoleRequest((ProjectRole)99), Guid.NewGuid()));
 
         Assert.Contains("role", ex.Errors.Keys);
+    }
+    [Fact]
+    public async Task RemoveMemberAsync_UnassignsTheRemovedMembersOpenTasks_AndSavesOnce()
+    {
+        var ownerId = Guid.NewGuid();
+        var memberId = Guid.NewGuid();
+        var project = new ResearchProject("AI Research", "desc", ownerId);
+        project.AddMember(memberId, ProjectRole.Member);
+        _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        var first = new ResearchTask(project.Id, "Read paper", "desc", TaskPriority.Medium, ownerId);
+        var second = new ResearchTask(project.Id, "Write summary", "desc", TaskPriority.Low, ownerId);
+        first.AssignTo(memberId);
+        second.AssignTo(memberId);
+        _taskRepository
+            .Setup(r => r.GetOpenAssignedToAsync(project.Id, memberId))
+            .ReturnsAsync(new List<ResearchTask> { first, second });
+
+        var result = await _sut.RemoveMemberAsync(project.Id, memberId, ownerId);
+
+        Assert.Null(first.AssignedToUserId);
+        Assert.Null(second.AssignedToUserId);
+        Assert.DoesNotContain(result.Members, m => m.UserId == memberId);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task RemoveMemberAsync_WhenTheDomainRefuses_NeverTouchesTasksOrSaves()
+    {
+        var ownerId = Guid.NewGuid();
+        var project = new ResearchProject("AI Research", "desc", ownerId);
+        _projectRepository.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        await Assert.ThrowsAsync<ResearchHub.Domain.Exceptions.CannotRemoveLastOwnerException>(() =>
+            _sut.RemoveMemberAsync(project.Id, ownerId, ownerId));
+
+        _taskRepository.Verify(r => r.GetOpenAssignedToAsync(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Never);
     }
 }

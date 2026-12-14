@@ -251,7 +251,7 @@ These rules are enforced in code only. A direct SQL write could violate them.
 
 ## Data lifecycle
 
-- **Removing a member** only deletes the membership row. The papers, notes and tasks they created remain.
+- **Removing a member** deletes the membership row and clears the assignee on their unfinished tasks in that project, in one transaction. Finished tasks keep their assignee as a record, the papers, notes and tasks they created remain, and their tasks in other projects are untouched.
 - **Deleting a paper** deletes its notes and tag links. Tasks that referenced it stay and lose the link.
 - **Deleting a project** deletes everything inside it, in one transaction (see above).
 - **Deleting users and changing a user's email** are not supported yet.
