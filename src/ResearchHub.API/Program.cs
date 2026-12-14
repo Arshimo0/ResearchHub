@@ -102,6 +102,7 @@ builder.Services.AddScoped<ResearchHub.Application.Notes.NoteService>();
 builder.Services.AddScoped<IResearchTaskRepository, ResearchTaskRepository>();
 builder.Services.AddScoped<ResearchHub.Application.ResearchTasks.ResearchTaskService>();
 builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>();
+ResearchHub.Application.Common.ValidationMessages.Configure();
 builder.Services.AddScoped<ResearchHub.Application.Users.UserService>();
 builder.Services.AddScoped<ResearchHub.Application.Tags.TagService>();
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
