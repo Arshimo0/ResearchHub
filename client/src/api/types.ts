@@ -181,3 +181,10 @@ export interface PaperSearchResult {
   /** The most results the API returns at once. */
   limit: number
 }
+
+export interface ProjectTag {
+  id: string
+  name: string
+  /** How many papers in the project carry the tag. It can be 0. */
+  paperCount: number
+}

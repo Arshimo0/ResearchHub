@@ -15,6 +15,7 @@ import { PaperFilterBar } from '../components/PaperFilterBar'
 import { parseApiDate } from '../lib/format'
 import { filterFromSearchParams, filterToSearchParams, hasActiveFilters } from '../lib/paperFilter'
 import { useProject } from './projectContext'
+import { tagKeys, tagsApi } from '../api/tags'
 
 export function ProjectPapersTab() {
   const { project } = useProject()
@@ -33,6 +34,13 @@ export function ProjectPapersTab() {
     queryFn: () => papersApi.listForProject(project.id, filter),
     // While new results load, keep showing the current list instead of flashing a spinner.
     placeholderData: keepPreviousData,
+  })
+
+    // The project's tags fill the tag filter's dropdown. The page works without them,
+  // because the filter falls back to typing the tag's name.
+  const tags = useQuery({
+    queryKey: tagKeys.list(project.id),
+    queryFn: () => tagsApi.listForProject(project.id),
   })
 
   // The API does not promise an order, so show the newest first.
@@ -96,6 +104,8 @@ export function ProjectPapersTab() {
         <PaperFilterBar
           key={filterKey}
           filter={filter}
+          tags={tags.data ?? []}
+          tagsStatus={tags.status}
           onApply={(next) => setSearchParams(filterToSearchParams(next))}
           onClear={() => setSearchParams({})}
         />
