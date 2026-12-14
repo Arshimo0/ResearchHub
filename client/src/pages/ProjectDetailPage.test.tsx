@@ -6,6 +6,7 @@ import { ApiError } from '../api/client'
 import { usersApi } from '../api/users'
 import { projectsApi } from '../api/projects'
 import type { Project, User } from '../api/types'
+import { taskKeys } from '../api/tasks'
 import { renderWithProviders } from '../test/renderWithProviders'
 import { ProjectDetailPage } from './ProjectDetailPage'
 import { ProjectMembersTab } from './ProjectMembersTab'
@@ -276,6 +277,23 @@ describe('owner actions', () => {
     )
     expect(remove).not.toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: 'AI Research' })).toBeInTheDocument()
+  })
+  
+  it('marks cached task lists stale when a member is removed, because their tasks are unassigned', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+    const withoutSam: Project = { ...project(), members: [project().members[0]] }
+    vi.spyOn(projectsApi, 'removeMember').mockResolvedValue(withoutSam)
+    const user = userEvent.setup()
+
+    const { queryClient } = renderPage(ana, MEMBERS)
+    queryClient.setQueryData(taskKeys.list('p1'), [])
+    expect(queryClient.getQueryState(taskKeys.list('p1'))?.isInvalidated).toBe(false)
+    await screen.findByRole('heading', { name: 'AI Research' })
+
+    await user.click(screen.getByRole('button', { name: 'Remove Sam' }))
+
+    expect(await screen.findByRole('heading', { name: 'Members (1)' })).toBeInTheDocument()
+    expect(queryClient.getQueryState(taskKeys.list('p1'))?.isInvalidated).toBe(true)
   })
 })
 

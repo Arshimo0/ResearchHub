@@ -1,4 +1,5 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { taskKeys } from '../api/tasks'
 import { useState } from 'react'
 import { errorMessage } from '../api/client'
 import { projectsApi } from '../api/projects'
@@ -18,11 +19,16 @@ interface MembersSectionProps {
 
 export function MembersSection({ project, currentUserId, isOwner }: MembersSectionProps) {
   const applyProject = useApplyProject()
+  const queryClient = useQueryClient()
   const [removeError, setRemoveError] = useState<string | null>(null)
 
   const removeMember = useMutation({
     mutationFn: (userId: string) => projectsApi.removeMember(project.id, userId),
-    onSuccess: applyProject,
+    onSuccess: (updated) => {
+      applyProject(updated)
+      // The server unassigns the removed member's unfinished tasks, so cached task lists are stale.
+      void queryClient.invalidateQueries({ queryKey: taskKeys.all })
+    },
   })
 
   async function handleRemove(userId: string) {
