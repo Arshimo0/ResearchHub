@@ -15,6 +15,7 @@ import { ProjectStatusBadge } from '../components/ProjectStatusBadge'
 import { TabNav } from '../components/TabNav'
 import { formatDate } from '../lib/format'
 import type { ProjectContext } from './projectContext'
+import { ProjectStatusControl } from '../components/ProjectStatusControl'
 
 function ProjectDetail({ project, currentUserId }: { project: Project; currentUserId?: string }) {
   const [editing, setEditing] = useState(false)
@@ -38,8 +39,9 @@ function ProjectDetail({ project, currentUserId }: { project: Project; currentUs
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-ink-faint">Created {formatDate(project.createdAt)}</p>
 
-          {isOwner ? (
-            <div className="flex gap-3">
+            {isOwner ? (
+            <div className="flex flex-wrap items-start gap-3">
+              <ProjectStatusControl project={project} />
               <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
                 Edit project
               </Button>
@@ -47,7 +49,7 @@ function ProjectDetail({ project, currentUserId }: { project: Project; currentUs
                 Delete project
               </Button>
             </div>
-          ) : null}
+            ) : null}
         </div>
       </section>
 
