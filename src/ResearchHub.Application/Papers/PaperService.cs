@@ -151,14 +151,8 @@ namespace ResearchHub.Application.Papers
             await _paperRepository.GetByIdAsync(paperId)
                 ?? throw new KeyNotFoundException("Paper not found.");
 
-        private async Task EnsureIsProjectMemberAsync(Guid projectId, Guid userId)
-        {
-            var project = await _projectRepository.GetByIdAsync(projectId)
-                ?? throw new KeyNotFoundException("Project not found.");
-
-            if (!project.Members.Any(m => m.UserId == userId))
-                throw new Common.ForbiddenAccessException("You are not a member of this project.");
-        }
+        private Task EnsureIsProjectMemberAsync(Guid projectId, Guid userId) =>
+            _projectRepository.GetForMemberAsync(projectId, userId);
 
         private async Task<PaperDto> ToDtoAsync(ResearchPaper paper)
         {
