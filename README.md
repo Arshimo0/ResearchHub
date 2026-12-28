@@ -4,7 +4,7 @@
 
 A research management and collaboration platform. Teams organise papers into projects, tag and search them, write notes, and track research tasks. Built with ASP.NET Core as a layered application where the business rules are isolated from the framework.
 
-> **Status: v0.1.0, backend MVP complete.** A React + TypeScript web UI is the next milestone. Screenshots will be added with it.
+> **Status:** `v0.1.0` is the backend MVP. The web app is built, and `v0.2.0` is in progress.
 
 ## Features
 
@@ -122,6 +122,18 @@ The console prints the address. In development, Swagger UI is at `/swagger`.
 
 Any key can also be supplied as an environment variable, with `__` in place of `:` (for example `Jwt__Secret`). The CI workflow does this.
 
+## Web app
+
+A React + TypeScript app (Vite, Tailwind) lives in `client/`. With the API running:
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+It opens at `http://localhost:5173`, which the API's CORS settings already allow. The API address comes from `client/.env.development` (`VITE_API_URL`, `http://localhost:5012` by default).
+
 ## API overview
 
 Everything except `register`, `login`, `refresh` and `health` requires `Authorization: Bearer <access token>`. Enums are sent as names (`"Owner"`, `"InProgress"`).
@@ -167,7 +179,7 @@ See [`docs/api-design.md`](docs/api-design.md) for the full reference.
 dotnet test
 ```
 
-The suite has 138 tests: unit tests for the domain and services (repositories mocked), and integration tests that run the whole HTTP pipeline against a real SQL Server container.
+The backend suite has 183 tests: unit tests for the domain and services (repositories mocked), and integration tests that run the whole HTTP pipeline against a real SQL Server container. The web app has 278 tests, run with `npm run test:run` in `client`.
 
 The integration tests need Docker running. The first run downloads the SQL Server image and each test class starts a container, so allow a few minutes. On some Windows and Docker Desktop setups, container startup can hang; setting `TESTCONTAINERS_RYUK_DISABLED=true` is a known workaround.
 
@@ -183,13 +195,14 @@ ResearchHub/
 ├── tests/
 │   ├── ResearchHub.UnitTests/
 │   └── ResearchHub.IntegrationTests/
+├── client/                          React + TypeScript web app
 ├── docs/                            Architecture, database, and API documents
 └── .github/workflows/ci.yml         Build and test on every push and PR
 ```
 
 ## Roadmap
 
-- **Next:** React + TypeScript web UI
+- **Next:** security hardening (rate limiting, hashed refresh tokens), the animated visual identity, and deployment
 - Docker setup and a hosted demo
 - Rate limiting on registration, login and user lookup
 - Full-text search and pagination
