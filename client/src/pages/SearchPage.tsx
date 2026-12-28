@@ -6,13 +6,7 @@ import { projectKeys, projectsApi } from '../api/projects'
 import { ErrorPanel } from '../components/ErrorPanel'
 import { PageLoading } from '../components/PageLoading'
 import { PaperCard } from '../components/PaperCard'
-import {
-  MAX_QUERY_WORDS,
-  SEARCH_RESULT_LIMIT,
-  normalizeQuery,
-  queryProblem,
-  wordCount,
-} from '../lib/search'
+import { MAX_QUERY_WORDS, normalizeQuery, queryProblem, wordCount } from '../lib/search'
 
 function Notice({ title, message }: { title: string; message: string }) {
   return (
@@ -85,7 +79,7 @@ export function SearchPage() {
         onRetry={() => void results.refetch()}
       />
     )
-  } else if (results.data.length === 0) {
+  } else if (results.data.items.length === 0) {
     body = (
       <Notice
         title="No papers found"
@@ -94,21 +88,20 @@ export function SearchPage() {
     )
   } else {
     // The API returns the newest first and decides which results the cap keeps, so the order is not changed here.
-    const papers = results.data
+    const { items, total } = results.data
+    const capped = total > items.length
 
     body = (
       <>
         <p role="status" className="text-sm text-ink-muted">
-          {`${papers.length} ${papers.length === 1 ? 'result' : 'results'} for “${query}”`}
+          {capped
+            ? `Showing the ${items.length} newest of ${total} results for “${query}”`
+            : `${total} ${total === 1 ? 'result' : 'results'} for “${query}”`}
         </p>
-        {papers.length >= SEARCH_RESULT_LIMIT ? (
-          <p className="mt-1 text-xs text-ink-faint">
-            {`Showing the ${SEARCH_RESULT_LIMIT} newest matches. There may be more, so add words to narrow your search.`}
-          </p>
-        ) : null}
+        {capped ? <p className="mt-1 text-xs text-ink-faint">Add words to narrow your search.</p> : null}
 
         <ul className="mt-4 space-y-6">
-          {papers.map((paper) => (
+          {items.map((paper) => (
             <li key={paper.id}>
               <ProjectLabel projectId={paper.projectId} name={projectNames.get(paper.projectId)} />
               <PaperCard paper={paper} />

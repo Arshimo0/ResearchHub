@@ -74,7 +74,7 @@ public class PapersController : ApiControllerBase
         return Ok(result);
     }
     [HttpGet("papers/search")]
-    public async Task<ActionResult<IReadOnlyList<PaperDto>>> Search(
+    public async Task<ActionResult<PaperSearchResult>> Search(
         [FromQuery] string? query,
         [FromQuery] Guid? projectId)
     {

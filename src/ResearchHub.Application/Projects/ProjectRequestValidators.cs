@@ -38,3 +38,18 @@ public class AddMemberRequestValidator : AbstractValidator<AddMemberRequest>
         RuleFor(x => x.Role).IsInEnum();
     }
 }
+public class ChangeProjectStatusRequestValidator : AbstractValidator<ChangeProjectStatusRequest>
+{
+    public ChangeProjectStatusRequestValidator()
+    {
+        RuleFor(x => x.Status).IsInEnum();
+    }
+}
+
+public class ChangeMemberRoleRequestValidator : AbstractValidator<ChangeMemberRoleRequest>
+{
+    public ChangeMemberRoleRequestValidator()
+    {
+        RuleFor(x => x.Role).IsInEnum();
+    }
+}

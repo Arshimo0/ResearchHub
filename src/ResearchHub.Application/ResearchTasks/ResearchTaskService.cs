@@ -42,8 +42,7 @@ namespace ResearchHub.Application.ResearchTasks
         public async Task<ResearchTaskDto> CreateAsync(Guid projectId, CreateResearchTaskRequest request, Guid currentUserId)
         {
             await _createValidator.ValidateOrThrowAsync(request);
-            var project = await GetProjectOrThrow(projectId);
-            EnsureIsMember(project, currentUserId);
+            var project = await _projectRepository.GetForMemberAsync(projectId, currentUserId);
 
             if (request.PaperId.HasValue)
             {
@@ -76,8 +75,7 @@ namespace ResearchHub.Application.ResearchTasks
         }
         public async Task<IReadOnlyList<ResearchTaskDto>> GetByProjectIdAsync(Guid projectId, Guid currentUserId)
         {
-            var project = await GetProjectOrThrow(projectId);
-            EnsureIsMember(project, currentUserId);
+            await _projectRepository.GetForMemberAsync(projectId, currentUserId);
 
             var tasks = await _taskRepository.GetByProjectIdAsync(projectId);
             var names = await LoadNamesAsync(tasks);
@@ -87,8 +85,7 @@ namespace ResearchHub.Application.ResearchTasks
         public async Task<ResearchTaskDto> GetByIdAsync(Guid taskId, Guid currentUserId)
         {
             var task = await GetTaskOrThrow(taskId);
-            var project = await GetProjectOrThrow(task.ProjectId);
-            EnsureIsMember(project, currentUserId);
+            await _projectRepository.GetForMemberAsync(task.ProjectId, currentUserId);
 
             return await ToDtoAsync(task);
         }

@@ -66,7 +66,7 @@ Rules that need data an entity cannot see are not in the Domain. Whether an assi
 - **Passwords:** PBKDF2 (`Rfc2898DeriveBytes`) with SHA-256, a random 16-byte salt per password, a 32-byte hash, and 100,000 iterations. The stored string is `salt.hash.iterations`. Because the iteration count travels with the hash, it can be raised later without breaking existing passwords. Verification uses `CryptographicOperations.FixedTimeEquals` to avoid timing leaks.
 - **Login errors:** an unknown email and a wrong password return the same message, so the endpoint cannot be used to discover which emails have accounts.
 - **Access tokens:** JWT signed with HMAC-SHA256, 30 minutes by default. Claims are the user id (`sub`), email, role (`ClaimTypes.Role`) and a unique `jti`. The server validates issuer, audience, signature and lifetime, with zero clock skew.
-- **Refresh tokens:** 64 random bytes, base64 encoded, stored in the database with a 7-day expiry. They are opaque rather than JWTs, because they only need to be unguessable and look-up-able. Each refresh **revokes the old token and issues a new one**, so a refresh token is single-use.
+- **Refresh tokens:** 64 random bytes, base64 encoded, stored in the database with a 7-day expiry. They are opaque rather than JWTs, because they only need to be unguessable and look-up-able. Each refresh **revokes the old token and issues a new one**, so a refresh token is single-use. Logout revokes the presented token. Access tokens are stateless and are not checked against the database, so one issued before logout stays valid until it expires.
 - **Secrets:** the connection string and JWT settings come from User Secrets or environment variables. Nothing sensitive is committed. The CI workflow uses throwaway values.
 - **Responses never contain** password hashes, and 500 responses never contain exception text.
 
@@ -87,6 +87,7 @@ Two further points:
 ## 7. Validation and error handling
 
 - **Validation** uses FluentValidation. Validators sit in the Application layer and run at the top of each service method, so they apply to every caller and can be unit-tested without HTTP. Length limits mirror the database column sizes, so over-long input becomes a clear 400 instead of a database error.
+- **Validation wording** is set in one place (`ValidationMessages`), which replaces the library's default sentences and field names ("DOI or URL", "Display name") and forces English, so messages never depend on the server's operating system language. The library keeps these settings in global state, so they are applied once at startup, and tests pin the exact wording.
 - The domain constructors keep their own guards. The two layers do different jobs: validators give clients precise per-field messages, and the domain protects its invariants regardless of who calls it.
 - **One error shape** everywhere, in the style of RFC 7807: `title`, `status`, `traceId`, plus `detail` or per-field `errors`. ASP.NET Core's own model-binding failures (malformed JSON, wrong types) are routed into the same shape.
 - **Exception mapping** is centralised in one middleware, so controllers contain no try/catch blocks.
@@ -138,3 +139,4 @@ These are known and deliberately deferred:
 - Dedicated exception types, so broad framework exceptions are not mapped to client-facing statuses.
 - Full-text search and pagination.
 - Hosting and deployment configuration.
+- The "at least one owner" rule is checked in code, so two owners demoting or removing each other at the same instant could both pass the check. An optimistic concurrency token (a row version) on projects would make the second save fail.

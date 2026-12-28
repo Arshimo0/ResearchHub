@@ -17,13 +17,19 @@ namespace ResearchHub.Application.Projects
         private readonly IValidator<UpdateProjectRequest> _updateValidator;
         private readonly IValidator<AddMemberRequest> _addMemberValidator;
         private readonly IUserRepository _userRepository;
+        private readonly IValidator<ChangeProjectStatusRequest> _changeStatusValidator;
+        private readonly IValidator<ChangeMemberRoleRequest> _changeRoleValidator;
+        private readonly IResearchTaskRepository _taskRepository;
         public ProjectService(
             IProjectRepository projectRepository,
             IUnitOfWork unitOfWork,
             IValidator<CreateProjectRequest> createValidator,
             IValidator<UpdateProjectRequest> updateValidator,
             IValidator<AddMemberRequest> addMemberValidator,
-            IUserRepository userRepository)
+            IUserRepository userRepository,
+            IValidator<ChangeProjectStatusRequest> changeStatusValidator,
+            IValidator<ChangeMemberRoleRequest> changeRoleValidator,
+            IResearchTaskRepository taskRepository)
         {
             _projectRepository = projectRepository;
             _unitOfWork = unitOfWork;
@@ -31,6 +37,9 @@ namespace ResearchHub.Application.Projects
             _updateValidator = updateValidator;
             _addMemberValidator = addMemberValidator;
             _userRepository = userRepository;
+            _changeStatusValidator = changeStatusValidator;
+            _changeRoleValidator = changeRoleValidator;
+            _taskRepository = taskRepository;
         }
 
         public async Task<ProjectDto> CreateAsync(CreateProjectRequest request, Guid currentUserId)
@@ -93,7 +102,45 @@ namespace ResearchHub.Application.Projects
 
             EnsureIsOwner(project, currentUserId);
 
+            // The domain refuses first (the last owner, or someone who is not a member),
+            // so nothing below runs for a refused removal.
             project.RemoveMember(memberUserId);
+
+            // Someone who has left can no longer change a task's status, so unfinished work must not stay
+            // assigned to them. Finished tasks keep their assignee as a record. Both changes are saved
+            // together, in one transaction.
+            var openTasks = await _taskRepository.GetOpenAssignedToAsync(projectId, memberUserId);
+            foreach (var task in openTasks)
+                task.Unassign();
+
+            await _unitOfWork.SaveChangesAsync();
+
+            return await ToDtoAsync(project);
+        }
+   
+        public async Task<ProjectDto> ChangeStatusAsync(
+            Guid projectId, ChangeProjectStatusRequest request, Guid currentUserId)
+        {
+            await _changeStatusValidator.ValidateOrThrowAsync(request);
+
+            var project = await GetProjectOrThrow(projectId);
+            EnsureIsOwner(project, currentUserId);
+
+            project.ChangeStatus(request.Status);
+            await _unitOfWork.SaveChangesAsync();
+
+            return await ToDtoAsync(project);
+        }
+        public async Task<ProjectDto> ChangeMemberRoleAsync(
+            Guid projectId, Guid memberUserId, ChangeMemberRoleRequest request, Guid currentUserId)
+        {
+            await _changeRoleValidator.ValidateOrThrowAsync(request);
+
+            var project = await GetProjectOrThrow(projectId);
+            EnsureIsOwner(project, currentUserId);
+
+            // The domain refuses to demote the last owner, and refuses a user who is not a member.
+            project.ChangeMemberRole(memberUserId, request.Role);
             await _unitOfWork.SaveChangesAsync();
 
             return await ToDtoAsync(project);
@@ -125,6 +172,8 @@ namespace ResearchHub.Application.Projects
                 project.Status,
                 project.CreatedAt,
                 project.Members
+                    .OrderBy(m => m.JoinedAt)
+                    .ThenBy(m => m.UserId)
                     .Select(m => new ProjectMemberDto(m.UserId, names.Of(m.UserId), m.ProjectRole, m.JoinedAt))
                     .ToList());
         }

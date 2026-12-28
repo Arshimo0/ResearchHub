@@ -11,6 +11,7 @@ namespace ResearchHub.Application.Common
         Task<ResearchTask?> GetByIdAsync(Guid id);
         Task<IReadOnlyList<ResearchTask>> GetByProjectIdAsync(Guid projectId);
         Task AddAsync(ResearchTask task);
+        Task<IReadOnlyList<ResearchTask>> GetOpenAssignedToAsync(Guid projectId, Guid userId);
         void Remove(ResearchTask task);
     }
 }

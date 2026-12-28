@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using ResearchHub.Application.Common;
 using ResearchHub.Domain.Entities;
+using ResearchHub.Domain.Enums;
 
 namespace ResearchHub.Infrastructure.Persistence
 {
@@ -23,7 +24,7 @@ namespace ResearchHub.Infrastructure.Persistence
         public async Task<IReadOnlyList<ResearchTask>> GetByProjectIdAsync(Guid projectId) =>
             await _dbContext.ResearchTasks
                 .Where(t => t.ProjectId == projectId)
-                .OrderBy(t => t.CreatedAt)
+                .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id)
                 .ToListAsync();
 
         public Task AddAsync(ResearchTask task)
@@ -36,5 +37,11 @@ namespace ResearchHub.Infrastructure.Persistence
         {
             _dbContext.ResearchTasks.Remove(task);
         }
+        public async Task<IReadOnlyList<ResearchTask>> GetOpenAssignedToAsync(Guid projectId, Guid userId) =>
+            await _dbContext.ResearchTasks
+                .Where(t => t.ProjectId == projectId
+                            && t.AssignedToUserId == userId
+                            && t.Status != ResearchTaskStatus.Done)
+                .ToListAsync();
     }
 }

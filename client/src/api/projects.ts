@@ -3,6 +3,8 @@ import type {
   AddMemberRequest,
   CreateProjectRequest,
   Project,
+  ProjectRole,
+  ProjectStatus,
   ProjectSummary,
   UpdateProjectRequest,
 } from './types'
@@ -26,4 +28,11 @@ export const projectsApi = {
     request<Project>(`${projectPath(id)}/members`, { method: 'POST', body }),
   removeMember: (id: string, userId: string) =>
     request<Project>(`${projectPath(id)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+  changeStatus: (id: string, status: ProjectStatus) =>
+    request<Project>(`${projectPath(id)}/status`, { method: 'PATCH', body: { status } }),
+  changeMemberRole: (id: string, userId: string, role: ProjectRole) =>
+    request<Project>(`${projectPath(id)}/members/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: { role },
+    }),
 }

@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Outlet, Route, Routes } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tagsApi } from '../api/tags'
 import { ApiError } from '../api/client'
 import { papersApi } from '../api/papers'
 import type { Paper, Project } from '../api/types'
@@ -53,6 +54,9 @@ function renderTab(route = '/') {
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+beforeEach(() => {
+  vi.spyOn(tagsApi, 'listForProject').mockResolvedValue([])
 })
 
 describe('ProjectPapersTab', () => {
@@ -517,6 +521,10 @@ describe('filtering papers', () => {
   })
 
   it('applies the filters from the form and shows only the matching papers', async () => {
+    vi.spyOn(tagsApi, 'listForProject').mockResolvedValue([
+      { id: 't1', name: 'nlp', paperCount: 1 },
+      { id: 't2', name: 'vision', paperCount: 1 },
+    ])
     const list = vi
       .spyOn(papersApi, 'listForProject')
       .mockImplementation(async (_id, filter) =>
@@ -527,7 +535,8 @@ describe('filtering papers', () => {
     renderTab()
     expect(await screen.findByRole('article', { name: 'An NLP paper' })).toBeInTheDocument()
 
-    await user.type(filterForm().getByLabelText('Tag'), '  Vision ')
+    await filterForm().findByRole('option', { name: 'vision (1)' })
+    await user.selectOptions(filterForm().getByLabelText('Tag'), 'vision')
     await user.click(filterForm().getByRole('button', { name: 'Apply filters' }))
 
     await waitFor(() =>
@@ -572,6 +581,7 @@ describe('filtering papers', () => {
   })
 
   it('keeps showing the current list, marked busy, while new results load', async () => {
+    vi.spyOn(tagsApi, 'listForProject').mockResolvedValue([{ id: 't9', name: 'zzz', paperCount: 1 }])
     let release: (papers: Paper[]) => void = () => {}
     const slow = new Promise<Paper[]>((resolve) => {
       release = resolve
@@ -584,7 +594,8 @@ describe('filtering papers', () => {
     renderTab()
     const card = await screen.findByRole('article', { name: TITLE })
 
-    await user.type(filterForm().getByLabelText('Tag'), 'zzz')
+    await filterForm().findByRole('option', { name: 'zzz (1)' })
+    await user.selectOptions(filterForm().getByLabelText('Tag'), 'zzz')
     await user.click(filterForm().getByRole('button', { name: 'Apply filters' }))
 
     await waitFor(() => expect(card.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true'))
@@ -593,5 +604,92 @@ describe('filtering papers', () => {
     release([])
 
     expect(await screen.findByRole('heading', { name: 'No papers match these filters' })).toBeInTheDocument()
+  })
+})
+
+describe('the tag filter', () => {
+  it('offers the tags that have papers, with their counts, and leaves out unused ones', async () => {
+    const tags = vi.spyOn(tagsApi, 'listForProject').mockResolvedValue([
+      { id: 't1', name: 'nlp', paperCount: 2 },
+      { id: 't2', name: 'old-topic', paperCount: 0 },
+      { id: 't3', name: 'vision', paperCount: 1 },
+    ])
+    vi.spyOn(papersApi, 'listForProject').mockResolvedValue([paper()])
+
+    renderTab()
+
+    await filterForm().findByRole('option', { name: 'nlp (2)' })
+    expect(tags).toHaveBeenCalledWith('p1')
+    expect(filterForm().getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All tags',
+      'nlp (2)',
+      'vision (1)',
+    ])
+  })
+
+  it('keeps the tag from the address selected, even when it is not in the list', async () => {
+    vi.spyOn(tagsApi, 'listForProject').mockResolvedValue([{ id: 't1', name: 'nlp', paperCount: 1 }])
+    vi.spyOn(papersApi, 'listForProject').mockResolvedValue([])
+
+    renderTab('/?tag=ghost')
+
+    await filterForm().findByRole('option', { name: 'nlp (1)' })
+    expect(filterForm().getByLabelText('Tag')).toHaveValue('ghost')
+    expect(filterForm().getByRole('option', { name: 'ghost (no papers)' })).toBeInTheDocument()
+  })
+
+  it('shows the dropdown disabled while the tags load', () => {
+    vi.spyOn(tagsApi, 'listForProject').mockReturnValue(new Promise<never>(() => {}))
+    vi.spyOn(papersApi, 'listForProject').mockResolvedValue([])
+
+    renderTab()
+
+    const select = filterForm().getByLabelText('Tag')
+    expect(select).toBeDisabled()
+    expect(within(select).getByRole('option', { name: 'Loading tags…' })).toBeInTheDocument()
+  })
+
+  it('falls back to typing the tag when the tag list cannot be loaded', async () => {
+    vi.spyOn(tagsApi, 'listForProject').mockRejectedValue(new ApiError(500, null, 'Request failed (500)'))
+    const list = vi.spyOn(papersApi, 'listForProject').mockResolvedValue([paper()])
+    const user = userEvent.setup()
+
+    renderTab()
+
+    const field = await filterForm().findByRole('textbox', { name: 'Tag' })
+    await user.type(field, '  NLP ')
+    await user.click(filterForm().getByRole('button', { name: 'Apply filters' }))
+
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith('p1', { tag: 'nlp' }))
+  })
+
+  it('says so when no tag is in use yet', async () => {
+    vi.spyOn(papersApi, 'listForProject').mockResolvedValue([])
+
+    renderTab()
+
+    expect(await filterForm().findByText('No tags in use yet.')).toBeInTheDocument()
+  })
+
+  it('offers a tag created by a new paper without a reload', async () => {
+    vi.spyOn(papersApi, 'listForProject').mockResolvedValue([])
+    vi.spyOn(papersApi, 'create').mockResolvedValue(paper())
+    const tags = vi
+      .spyOn(tagsApi, 'listForProject')
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ id: 't1', name: 'transformers', paperCount: 1 }])
+    const user = userEvent.setup()
+
+    renderTab()
+    await screen.findByText('No papers yet')
+    expect(filterForm().queryByRole('option', { name: /transformers/ })).not.toBeInTheDocument()
+
+    const dialog = within(await openAddDialog(user))
+    await user.type(dialog.getByLabelText('Title'), 'A new paper')
+    await user.type(dialog.getByLabelText('Tags'), 'transformers{Enter}')
+    await user.click(dialog.getByRole('button', { name: 'Save paper' }))
+
+    expect(await filterForm().findByRole('option', { name: 'transformers (1)' })).toBeInTheDocument()
+    expect(tags).toHaveBeenCalledTimes(2)
   })
 })

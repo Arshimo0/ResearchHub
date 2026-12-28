@@ -77,7 +77,15 @@ namespace ResearchHub.Application.Auth
 
             return await IssueTokensAsync(user);
         }
+        public async Task LogoutAsync(string refreshToken)
+        {
+            var stored = await _refreshTokenRepository.GetByTokenAsync(refreshToken);
+            if (stored is null || !stored.IsActive)
+                return;
 
+            stored.Revoke();
+            await _unitOfWork.SaveChangesAsync();
+        }
         private async Task<AuthResult> IssueTokensAsync(User user)
         {
             var (accessToken, expiresAt) = _tokenService.GenerateAccessToken(user);

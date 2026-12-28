@@ -1,11 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { usersApi } from '../api/users'
-import { projectsApi } from '../api/projects'
+import { projectKeys, projectsApi } from '../api/projects'
 import type { Project, User } from '../api/types'
+import { taskKeys } from '../api/tasks'
+import { papersApi } from '../api/papers'
+import { tagsApi } from '../api/tags'
 import { renderWithProviders } from '../test/renderWithProviders'
 import { ProjectDetailPage } from './ProjectDetailPage'
 import { ProjectMembersTab } from './ProjectMembersTab'
@@ -39,6 +42,10 @@ function renderPage(user: User = ana, route = '/projects/p1') {
     { route, user },
   )
 }
+beforeEach(() => {
+  vi.spyOn(papersApi, 'listForProject').mockResolvedValue([])
+  vi.spyOn(tagsApi, 'listForProject').mockResolvedValue([])
+})
 afterEach(() => {
   vi.restoreAllMocks()
 })
@@ -277,6 +284,23 @@ describe('owner actions', () => {
     expect(remove).not.toHaveBeenCalled()
     expect(screen.getByRole('heading', { name: 'AI Research' })).toBeInTheDocument()
   })
+  
+  it('marks cached task lists stale when a member is removed, because their tasks are unassigned', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+    const withoutSam: Project = { ...project(), members: [project().members[0]] }
+    vi.spyOn(projectsApi, 'removeMember').mockResolvedValue(withoutSam)
+    const user = userEvent.setup()
+
+    const { queryClient } = renderPage(ana, MEMBERS)
+    queryClient.setQueryData(taskKeys.list('p1'), [])
+    expect(queryClient.getQueryState(taskKeys.list('p1'))?.isInvalidated).toBe(false)
+    await screen.findByRole('heading', { name: 'AI Research' })
+
+    await user.click(screen.getByRole('button', { name: 'Remove Sam' }))
+
+    expect(await screen.findByRole('heading', { name: 'Members (1)' })).toBeInTheDocument()
+    expect(queryClient.getQueryState(taskKeys.list('p1'))?.isInvalidated).toBe(true)
+  })
 })
 
 describe('project tabs', () => {
@@ -317,5 +341,199 @@ describe('project tabs', () => {
     const tabs = within(screen.getByRole('navigation', { name: 'Project sections' }))
     expect(tabs.getAllByRole('link').map((link) => link.textContent)).toEqual(['Papers', 'Tasks', 'Members'])
     expect(tabs.getByRole('link', { name: 'Tasks' })).toHaveAttribute('href', '/projects/p1/tasks')
+  })
+})
+describe('changing a project’s status', () => {
+  it('lets an owner change the status, and shows it at once without refetching', async () => {
+    const get = vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+    const change = vi
+      .spyOn(projectsApi, 'changeStatus')
+      .mockResolvedValue({ ...project(), status: 'Archived' })
+    const user = userEvent.setup()
+
+    renderPage()
+    await screen.findByRole('heading', { name: 'AI Research' })
+
+    const select = screen.getByLabelText('Project status')
+    expect(select).toHaveValue('Active')
+
+    await user.selectOptions(select, 'Archived')
+
+    await waitFor(() => expect(screen.getByLabelText('Project status')).toHaveValue('Archived'))
+    expect(change).toHaveBeenCalledWith('p1', 'Archived')
+    expect(get).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows why it failed and keeps the old status', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+    vi.spyOn(projectsApi, 'changeStatus').mockRejectedValue(
+      new ApiError(403, null, 'Only a project owner can perform this action.'),
+    )
+    const user = userEvent.setup()
+
+    renderPage()
+    await screen.findByRole('heading', { name: 'AI Research' })
+
+    await user.selectOptions(screen.getByLabelText('Project status'), 'Completed')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only a project owner can perform this action.')
+    expect(screen.getByLabelText('Project status')).toHaveValue('Active')
+  })
+
+  it('offers plain members no way to change the status', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+
+    renderPage(sam)
+
+    await screen.findByRole('heading', { name: 'AI Research' })
+    expect(screen.queryByLabelText('Project status')).not.toBeInTheDocument()
+  })
+
+  it('marks the project list stale, because its cards show the status', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+    vi.spyOn(projectsApi, 'changeStatus').mockResolvedValue({ ...project(), status: 'Completed' })
+    const user = userEvent.setup()
+
+    const { queryClient } = renderPage()
+    queryClient.setQueryData(projectKeys.list(), [])
+    expect(queryClient.getQueryState(projectKeys.list())?.isInvalidated).toBe(false)
+    await screen.findByRole('heading', { name: 'AI Research' })
+
+    await user.selectOptions(screen.getByLabelText('Project status'), 'Completed')
+
+    await waitFor(() => expect(queryClient.getQueryState(projectKeys.list())?.isInvalidated).toBe(true))
+  })
+})
+
+describe('changing member roles', () => {
+  const twoOwners = (): Project => ({
+    ...project(),
+    members: [
+      { userId: 'u1', displayName: 'Ana', role: 'Owner', joinedAt: '2026-10-01T10:00:00Z' },
+      { userId: 'u2', displayName: 'Sam', role: 'Owner', joinedAt: '2026-10-02T10:00:00Z' },
+    ],
+  })
+
+  it('promotes a member to owner, and marks the project list stale', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+    const change = vi.spyOn(projectsApi, 'changeMemberRole').mockResolvedValue(twoOwners())
+    const user = userEvent.setup()
+
+    const { queryClient } = renderPage(ana, MEMBERS)
+    queryClient.setQueryData(projectKeys.list(), [])
+    await screen.findByRole('heading', { name: 'Members (2)' })
+
+    await user.click(screen.getByRole('button', { name: 'Make Sam an owner' }))
+
+    expect(await screen.findByRole('button', { name: 'Make Sam a member' })).toBeInTheDocument()
+    expect(change).toHaveBeenCalledWith('p1', 'u2', 'Owner')
+    expect(screen.queryByRole('button', { name: 'Make Sam an owner' })).not.toBeInTheDocument()
+    expect(queryClient.getQueryState(projectKeys.list())?.isInvalidated).toBe(true)
+  })
+
+  it('demotes another owner without asking for confirmation', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(twoOwners())
+    const change = vi.spyOn(projectsApi, 'changeMemberRole').mockResolvedValue(project())
+    const user = userEvent.setup()
+
+    renderPage(ana, MEMBERS)
+    await screen.findByRole('heading', { name: 'Members (2)' })
+
+    await user.click(screen.getByRole('button', { name: 'Make Sam a member' }))
+
+    expect(await screen.findByRole('button', { name: 'Make Sam an owner' })).toBeInTheDocument()
+    expect(change).toHaveBeenCalledWith('p1', 'u2', 'Member')
+    expect(screen.queryByRole('dialog', { name: 'Step down as owner?' })).not.toBeInTheDocument()
+  })
+
+  it('gives the only owner no way to step down, and explains why', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+
+    renderPage(ana, MEMBERS)
+    await screen.findByRole('heading', { name: 'Members (2)' })
+
+    expect(screen.queryByRole('button', { name: 'Step down as owner' })).not.toBeInTheDocument()
+    expect(screen.getByText(/You are the only owner/)).toBeInTheDocument()
+  })
+
+  it('asks before an owner steps down, then removes their owner controls', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(twoOwners())
+    const afterStepDown: Project = {
+      ...twoOwners(),
+      members: [
+        { userId: 'u1', displayName: 'Ana', role: 'Member', joinedAt: '2026-10-01T10:00:00Z' },
+        { userId: 'u2', displayName: 'Sam', role: 'Owner', joinedAt: '2026-10-02T10:00:00Z' },
+      ],
+    }
+    const change = vi.spyOn(projectsApi, 'changeMemberRole').mockResolvedValue(afterStepDown)
+    const user = userEvent.setup()
+
+    renderPage(ana, MEMBERS)
+    await screen.findByRole('heading', { name: 'Members (2)' })
+
+    // Cancelling changes nothing.
+    await user.click(screen.getByRole('button', { name: 'Step down as owner' }))
+    let dialog = within(await screen.findByRole('dialog', { name: 'Step down as owner?' }))
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Step down as owner?' })).not.toBeInTheDocument(),
+    )
+    expect(change).not.toHaveBeenCalled()
+
+    // Confirming does.
+    await user.click(screen.getByRole('button', { name: 'Step down as owner' }))
+    dialog = within(await screen.findByRole('dialog', { name: 'Step down as owner?' }))
+    await user.click(dialog.getByRole('button', { name: 'Step down' }))
+
+    await waitFor(() => expect(screen.queryByLabelText('Add a member by email')).not.toBeInTheDocument())
+    expect(change).toHaveBeenCalledWith('p1', 'u1', 'Member')
+    expect(screen.queryByRole('button', { name: 'Edit project' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Project status')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Make / })).not.toBeInTheDocument()
+  })
+
+  it('shows why a role change failed and leaves the roles as they were', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+    vi.spyOn(projectsApi, 'changeMemberRole').mockRejectedValue(
+      new ApiError(409, null, 'User is not a member of this project.'),
+    )
+    const user = userEvent.setup()
+
+    renderPage(ana, MEMBERS)
+    await screen.findByRole('heading', { name: 'Members (2)' })
+
+    await user.click(screen.getByRole('button', { name: 'Make Sam an owner' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('User is not a member of this project.')
+    expect(screen.getByRole('button', { name: 'Make Sam an owner' })).toBeInTheDocument()
+  })
+
+  it('offers plain members no role controls', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(project())
+
+    renderPage(sam, MEMBERS)
+    await screen.findByRole('heading', { name: 'Members (2)' })
+
+    expect(screen.queryByRole('button', { name: /^Make / })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Step down as owner' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/You are the only owner/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the confirmation open and shows the reason when stepping down fails', async () => {
+    vi.spyOn(projectsApi, 'get').mockResolvedValue(twoOwners())
+    vi.spyOn(projectsApi, 'changeMemberRole').mockRejectedValue(
+      new ApiError(409, null, 'A project must always have at least one owner.'),
+    )
+    const user = userEvent.setup()
+
+    renderPage(ana, MEMBERS)
+    await screen.findByRole('heading', { name: 'Members (2)' })
+
+    await user.click(screen.getByRole('button', { name: 'Step down as owner' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Step down as owner?' }))
+    await user.click(dialog.getByRole('button', { name: 'Step down' }))
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent('A project must always have at least one owner.')
+    expect(screen.getByRole('button', { name: 'Edit project' })).toBeInTheDocument()
   })
 })

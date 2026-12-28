@@ -4,6 +4,7 @@ import type { AuthResult, LoginRequest, RegisterRequest, User } from '../api/typ
 import { AuthContext, type AuthContextValue, type AuthStatus } from './AuthContext'
 import { tokenStore } from './tokenStore'
 import { useQueryClient } from '@tanstack/react-query'
+import { authApi } from '../api/auth'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -67,9 +68,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applyAuth],
   )
 
-   const logout = useCallback(() => {
-     tokenStore.clear()
-   }, [])
+  const logout = useCallback(() => {
+  // Read the token before clearing it. The browser signs out at once, and the server is told afterwards.
+    const refreshToken = tokenStore.getRefreshToken()
+    tokenStore.clear()
+
+    // Best effort: being offline must never stop someone from leaving a session.
+      if (refreshToken) void authApi.logout(refreshToken).catch(() => undefined)
+  }, [])
    
   const value = useMemo<AuthContextValue>(
     () => ({ status, user, login, register, logout }),

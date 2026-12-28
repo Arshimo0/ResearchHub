@@ -19,6 +19,7 @@ All routes live under `/api`. For interactive exploration, Swagger UI is served 
 
 - **Normalisation:** strings are trimmed. Emails and tag names are lowercased.
 - **Pagination:** none yet. List endpoints return everything the caller may see, except search, which is capped at 50.
+- **Ordering:** every list has a fixed order, with ties broken by id. A project's papers and search results are newest first. Notes and tasks are oldest first. A project's members are in the order they joined, and a paper's tags are alphabetical.
 - **Created resources** return `201` with a `Location` header. Deletes return `204`.
 
 ## Errors
@@ -35,6 +36,7 @@ Every error uses one shape. `detail` appears for most errors, and `errors` appea
   }
 }
 ```
+Validation messages are short sentences that name the field, such as `Name is required.`, `Password must be at least 8 characters.` and `Enter a valid email address.`. They are always in English. Clients should rely on the field names under `errors`, not on the wording, which may be improved.
 
 | Status | Meaning |
 |---|---|
@@ -42,7 +44,7 @@ Every error uses one shape. `detail` appears for most errors, and `errors` appea
 | `401` | Missing, invalid or expired token, or bad credentials |
 | `403` | Authenticated, but not allowed to do this |
 | `404` | The resource does not exist |
-| `409` | Conflict, such as an email already registered, a user who is already a member, or removing a user who is not a member. Removing the last Owner of a project also returns `409`. |
+| `409` | Conflict, such as an email already registered, a user who is already a member, or removing a user who is not a member. Removing or demoting the last Owner of a project also returns 409. |
 | `500` | Unexpected server error. The message is generic. Quote the `traceId` when reporting it. |
 
 ## Health
@@ -58,7 +60,7 @@ Every error uses one shape. `detail` appears for most errors, and `errors` appea
 | POST | `/api/auth/register` | none | `200` auth result |
 | POST | `/api/auth/login` | none | `200` auth result |
 | POST | `/api/auth/refresh` | none | `200` auth result |
-
+| POST | `/api/auth/logout` | none | `204` |
 **Register** body:
 
 | Field | Rules |
@@ -70,6 +72,8 @@ Every error uses one shape. `detail` appears for most errors, and `errors` appea
 **Login** body: `email`, `password` (both required). Wrong email and wrong password return the same `401`.
 
 **Refresh** body: `{ "refreshToken": "..." }`. Refresh tokens are single use. A successful refresh returns a new pair and revokes the old token, and reusing an old token returns `401`.
+
+**Logout** body: `{ "refreshToken": "..." }`. It revokes that refresh token, so it can no longer renew a session. It always answers `204`, even for an unknown or already-revoked token, so it cannot be used to discover which tokens exist. The user's other sessions are not affected. An access token that was already issued stays valid until it expires (30 minutes by default), because access tokens are not checked against the database.
 
 **Auth result** (returned by all three):
 
@@ -107,12 +111,20 @@ User: `{ id, email, displayName, role }`. Lookup: `{ id, email, displayName }`.
 | GET | `/api/projects/{id}` | Members | `200` project |
 | PUT | `/api/projects/{id}` | Owner | `200` project |
 | DELETE | `/api/projects/{id}` | Owner | `204` |
+| PATCH | `/api/projects/{id}/status` | Owner | `200` project |
+| PATCH | `/api/projects/{id}/members/{userId}` | Owner | `200` project |
 | POST | `/api/projects/{id}/members` | Owner | `200` project |
 | DELETE | `/api/projects/{id}/members/{userId}` | Owner | `200` project |
 
 Create and update body: `name` (required, at most 200) and `description` (at most 2000).
 
 Add member body: `{ "userId": "…", "role": "Member" }`. Adding someone who is already a member returns `409`. A project always keeps at least one Owner, so removing the last one returns `409`.
+
+Change status body: `{ "status": "Archived" }`. Any status can be set from any other. A project's status is a label, so a Completed or Archived project can still be edited.
+
+Change role body: `{ "role": "Owner" }`. Setting the role a member already has changes nothing. A project always keeps at least one Owner, so demoting the last one returns `409`. An Owner can demote themselves once another Owner exists, and they lose owner rights from then on. A user who is not a member of the project also returns `409`.
+
+Removing a member also unassigns every unfinished task (To do or In progress) that was assigned to them in that project, in the same transaction, because someone who has left can no longer change a task's status. Finished tasks keep their assignee as a record of who did the work. Papers, notes and tasks the member created stay, and their tasks in other projects are untouched.
 
 Summary: `{ id, name, description, status, createdAt, memberCount, myRole }`.
 
@@ -131,7 +143,7 @@ Project:
 |---|---|---|---|
 | POST | `/api/projects/{projectId}/papers` | Members | `201` paper |
 | GET | `/api/projects/{projectId}/papers` | Members | `200` list |
-| GET | `/api/papers/search` | Any user | `200` list |
+| GET | `/api/papers/search` | Any user | `200` search result |
 | GET | `/api/papers/{id}` | Members | `200` paper |
 | PUT | `/api/papers/{id}` | Members | `200` paper |
 | DELETE | `/api/papers/{id}` | Members | `204` |
@@ -165,7 +177,7 @@ Project:
 
 - Searches title, authors and abstract across every project you belong to. `projectId` narrows it to one project.
 - `query` is required, 2 to 100 characters. It is split into words (at most 5 are used), and every word must match somewhere.
-- Results are newest first, capped at 50. Papers from projects you are not in are never returned, and there is no `403` for them.
+- Results are newest first, at most 50 at a time. The response is `{ "items": [ …papers… ], "total": 132, "limit": 50 }`, where `total` is how many papers match in all, so a client can say "showing 50 of 132". Papers from projects you are not in are never returned or counted, and there is no `403` for them.
 
 Paper:
 
@@ -177,6 +189,13 @@ Paper:
   "tags": [ { "id": "…", "name": "transformers" } ]
 }
 ```
+## Tags
+
+| Method | Route | Allowed | Success |
+|---|---|---|---|
+| GET | `/api/projects/{projectId}/tags` | Members | `200` list |
+
+Lists every tag in the project, alphabetically, with the number of papers that use it: `{ id, name, paperCount }`. A tag stays in the list with a `paperCount` of `0` after its last paper loses it or is deleted, because tags are created on first use and never removed automatically.
 
 ## Notes
 

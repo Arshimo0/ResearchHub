@@ -63,4 +63,18 @@ public class ProjectsController : ApiControllerBase
         var result = await _projectService.RemoveMemberAsync(id, userId, CurrentUserId);
         return Ok(result);
     }
+    
+    [HttpPatch("{id:guid}/status")]
+    public async Task<ActionResult<ProjectDto>> ChangeStatus(Guid id, ChangeProjectStatusRequest request)
+    {
+        var result = await _projectService.ChangeStatusAsync(id, request, CurrentUserId);
+        return Ok(result);
+    }
+
+    [HttpPatch("{id:guid}/members/{userId:guid}")]
+    public async Task<ActionResult<ProjectDto>> ChangeMemberRole(Guid id, Guid userId, ChangeMemberRoleRequest request)
+    {
+        var result = await _projectService.ChangeMemberRoleAsync(id, userId, request, CurrentUserId);
+        return Ok(result);
+    }
 }

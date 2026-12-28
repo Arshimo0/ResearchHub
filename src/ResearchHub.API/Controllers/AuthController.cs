@@ -48,5 +48,12 @@ namespace ResearchHub.API.Controllers
             var result = await _authService.RefreshAsync(request.RefreshToken);
             return Ok(result);
         }
+        
+        [HttpPost("logout")]
+        public async Task<IActionResult> Logout(LogoutRequest request)
+        {
+            await _authService.LogoutAsync(request.RefreshToken);
+            return NoContent();
+        }
     }
 }

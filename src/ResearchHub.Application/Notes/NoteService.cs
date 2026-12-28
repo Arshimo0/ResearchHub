@@ -86,14 +86,8 @@ namespace ResearchHub.Application.Notes
             await _noteRepository.GetByIdAsync(noteId)
                 ?? throw new KeyNotFoundException("Note not found.");
 
-        private async Task EnsureIsProjectMemberAsync(Guid projectId, Guid userId)
-        {
-            var project = await _projectRepository.GetByIdAsync(projectId)
-                ?? throw new KeyNotFoundException("Project not found.");
-
-            if (!project.Members.Any(m => m.UserId == userId))
-                throw new ForbiddenAccessException("You are not a member of this project.");
-        }
+        private Task EnsureIsProjectMemberAsync(Guid projectId, Guid userId) =>
+            _projectRepository.GetForMemberAsync(projectId, userId);
 
         private static void EnsureIsAuthor(Note note, Guid userId)
         {

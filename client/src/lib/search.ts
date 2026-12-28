@@ -2,8 +2,6 @@ export const MIN_QUERY_LENGTH = 2
 export const MAX_QUERY_LENGTH = 100
 /** The API uses only the first five words of a query. */
 export const MAX_QUERY_WORDS = 5
-/** The API returns at most this many results, newest first. */
-export const SEARCH_RESULT_LIMIT = 50
 
 /** Trims the text and collapses runs of whitespace, so "  a   b " becomes "a b". */
 export function normalizeQuery(raw: string): string {

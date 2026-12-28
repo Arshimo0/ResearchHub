@@ -157,4 +157,37 @@ public class AuthServiceTests
         Assert.Equal(user.Id, result.User.Id);
         Assert.Equal("Test User", result.User.DisplayName);
     }
+    [Fact]
+    public async Task LogoutAsync_ActiveToken_RevokesItAndSaves()
+    {
+        var token = new RefreshToken(Guid.NewGuid(), "live-token", DateTime.UtcNow.AddDays(1));
+        _refreshTokenRepository.Setup(r => r.GetByTokenAsync("live-token")).ReturnsAsync(token);
+
+        await _sut.LogoutAsync("live-token");
+
+        Assert.False(token.IsActive);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task LogoutAsync_UnknownToken_DoesNothing()
+    {
+        _refreshTokenRepository.Setup(r => r.GetByTokenAsync(It.IsAny<string>())).ReturnsAsync((RefreshToken?)null);
+
+        await _sut.LogoutAsync("never-issued");
+
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task LogoutAsync_AlreadyRevokedToken_DoesNothing()
+    {
+        var token = new RefreshToken(Guid.NewGuid(), "used-token", DateTime.UtcNow.AddDays(1));
+        token.Revoke();
+        _refreshTokenRepository.Setup(r => r.GetByTokenAsync("used-token")).ReturnsAsync(token);
+
+        await _sut.LogoutAsync("used-token");
+
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Never);
+    }
 }

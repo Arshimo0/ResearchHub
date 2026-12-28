@@ -173,3 +173,18 @@ export interface CreateResearchTaskRequest extends UpdateResearchTaskRequest {
   paperId: string | null
   assignedToUserId: string | null
 }
+
+export interface PaperSearchResult {
+  items: Paper[]
+  /** How many papers match in all. This can be more than `items` when the API caps the list. */
+  total: number
+  /** The most results the API returns at once. */
+  limit: number
+}
+
+export interface ProjectTag {
+  id: string
+  name: string
+  /** How many papers in the project carry the tag. It can be 0. */
+  paperCount: number
+}
