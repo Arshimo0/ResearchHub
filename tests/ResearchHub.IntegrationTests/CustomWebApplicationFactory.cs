@@ -26,7 +26,11 @@ namespace ResearchHub.IntegrationTests
                     ["Jwt:Secret"] = "integration-test-signing-key-at-least-32-characters-long",
                     ["Jwt:Issuer"] = "ResearchHub",
                     ["Jwt:Audience"] = "ResearchHubClient",
-                    ["Jwt:AccessTokenExpiryMinutes"] = "30"
+                    ["Jwt:AccessTokenExpiryMinutes"] = "30",
+                    ["RateLimiting:WindowSeconds"] = "60",
+                    ["RateLimiting:CredentialsPermitLimit"] = "100000",
+                    ["RateLimiting:LookupPermitLimit"] = "100000",
+                    ["RateLimiting:GlobalPermitLimit"] = "100000"
                 });
             });
 

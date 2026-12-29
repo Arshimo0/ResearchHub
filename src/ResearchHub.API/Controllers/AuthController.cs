@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 using ResearchHub.Application.Auth;
 using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
+using Microsoft.AspNetCore.RateLimiting;
+using ResearchHub.API.Configuration;
 namespace ResearchHub.API.Controllers
 {
     [ApiController]
@@ -17,7 +19,8 @@ namespace ResearchHub.API.Controllers
         {
             _authService = authService;
         }
-
+        
+        [EnableRateLimiting(RateLimitingExtensions.CredentialsPolicy)]
         [HttpPost("register")]
         public async Task<ActionResult<AuthResult>> Register(RegisterRequest request)
         {
@@ -25,6 +28,7 @@ namespace ResearchHub.API.Controllers
             return Ok(result);
         }
 
+        [EnableRateLimiting(RateLimitingExtensions.CredentialsPolicy)]  
         [HttpPost("login")]
         public async Task<ActionResult<AuthResult>> Login(LoginRequest request)
         {

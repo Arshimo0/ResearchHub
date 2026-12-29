@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ResearchHub.Application.Users;
+using Microsoft.AspNetCore.RateLimiting;
+using ResearchHub.API.Configuration;
 namespace ResearchHub.API.Controllers;
 
 [Authorize]
@@ -17,7 +19,8 @@ public class UsersController : ApiControllerBase
     {
         _userService = userService;
     }
-
+    
+    [EnableRateLimiting(RateLimitingExtensions.LookupPolicy)]
     [HttpGet("lookup")]
     public async Task<ActionResult<UserLookupDto>> Lookup([FromQuery] string email)
     {

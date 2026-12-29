@@ -10,6 +10,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ResearchHub.API.Configuration;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -105,6 +106,7 @@ builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>()
 ResearchHub.Application.Common.ValidationMessages.Configure();
 builder.Services.AddScoped<ResearchHub.Application.Users.UserService>();
 builder.Services.AddScoped<ResearchHub.Application.Tags.TagService>();
+builder.Services.AddApiRateLimiting();
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? Array.Empty<string>();
 
@@ -133,6 +135,7 @@ app.UseMiddleware<ResearchHub.API.Middleware.ExceptionHandlingMiddleware>();
 app.UseHttpsRedirection();
 app.UseCors("Frontend");
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
