@@ -46,6 +46,19 @@ Validation messages are short sentences that name the field, such as `Name is re
 | `404` | The resource does not exist |
 | `409` | Conflict, such as an email already registered, a user who is already a member, or removing a user who is not a member. Removing or demoting the last Owner of a project also returns 409. |
 | `500` | Unexpected server error. The message is generic. Quote the `traceId` when reporting it. |
+| `429` | Too many requests. The `Retry-After` header says how many seconds to wait. |
+
+## Rate limits
+
+Requests are counted per client (the signed-in user, or the IP address when anonymous) in fixed 60-second windows. Going over a limit returns `429` with a `Retry-After` header (seconds) and the usual error body.
+
+| Applies to | Default limit |
+|---|---|
+| Every endpoint | 300 per minute |
+| `POST /api/auth/register` and `POST /api/auth/login` (one shared budget, per IP address) | 10 per minute |
+| `GET /api/users/lookup` (per user) | 30 per minute |
+
+The limits are set under `RateLimiting` in `appsettings.json`.
 
 ## Health
 

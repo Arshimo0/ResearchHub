@@ -204,7 +204,6 @@ ResearchHub/
 
 - **Next:** security hardening (rate limiting, hashed refresh tokens), the animated visual identity, and deployment
 - Docker setup and a hosted demo
-- Rate limiting on registration, login and user lookup
 - Full-text search and pagination
 - Email and password changes, notifications
 - Later: PDF processing, metadata extraction from DOIs, semantic search and recommendations
@@ -213,7 +212,7 @@ ResearchHub/
 
 - Swagger UI has no Authorize button yet, so authenticated calls are easiest with curl or an HTTP client until the UI exists.
 - Search uses `LIKE` matching, capped at 50 results, with no pagination.
-- User lookup reveals whether an email is registered, a deliberate MVP tradeoff until rate limiting exists.
+- User lookup reveals whether an email is registered, a deliberate MVP tradeoff, and the lookup is rate limited per user
 - Users cannot change their email or password, and accounts cannot be deleted.
 
 ## License

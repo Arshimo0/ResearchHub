@@ -10,7 +10,7 @@ All notable changes to ResearchHub. The format follows [Keep a Changelog](https:
 - `POST /api/auth/logout`: revokes a refresh token.
 - `PATCH /api/projects/{id}/status` and `PATCH /api/projects/{id}/members/{userId}`: change a project's status and a member's role.
 - Client CI workflow (`.github/workflows/client.yml`).
-
+- Rate limiting: a per-client limit on every endpoint, stricter on login, registration and user lookup. Over the limit returns `429` with `Retry-After`.
 ### Changed
 - **Breaking:** `GET /api/papers/search` returns `{ items, total, limit }` instead of a plain list.
 - Removing a member unassigns their unfinished tasks in that project, in the same transaction.
