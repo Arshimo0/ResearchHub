@@ -16,11 +16,11 @@ namespace ResearchHub.Infrastructure.Persistence.Configurations
 
             builder.HasKey(r => r.Id);
 
-            builder.Property(r => r.Token)
+            builder.Property(r => r.TokenHash)
                 .IsRequired()
                 .HasMaxLength(200);
 
-            builder.HasIndex(r => r.Token)
+            builder.HasIndex(r => r.TokenHash)
                 .IsUnique();
 
             builder.HasOne<User>()

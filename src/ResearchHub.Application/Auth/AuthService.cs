@@ -66,7 +66,7 @@ namespace ResearchHub.Application.Auth
 
         public async Task<AuthResult> RefreshAsync(string refreshToken)
         {
-            var storedToken = await _refreshTokenRepository.GetByTokenAsync(refreshToken);
+            var storedToken = await _refreshTokenRepository.GetByTokenHashAsync(_tokenService.HashRefreshToken(refreshToken));
             if (storedToken is null || !storedToken.IsActive)
                 throw new UnauthorizedAccessException("Invalid or expired refresh token.");
 
@@ -79,7 +79,7 @@ namespace ResearchHub.Application.Auth
         }
         public async Task LogoutAsync(string refreshToken)
         {
-            var stored = await _refreshTokenRepository.GetByTokenAsync(refreshToken);
+            var stored = await _refreshTokenRepository.GetByTokenHashAsync(_tokenService.HashRefreshToken(refreshToken));
             if (stored is null || !stored.IsActive)
                 return;
 
@@ -91,7 +91,7 @@ namespace ResearchHub.Application.Auth
             var (accessToken, expiresAt) = _tokenService.GenerateAccessToken(user);
             var refreshTokenValue = _tokenService.GenerateRefreshToken();
 
-            var refreshToken = new RefreshToken(user.Id, refreshTokenValue, DateTime.UtcNow.AddDays(RefreshTokenExpiryDays));
+            var refreshToken = new RefreshToken(user.Id, _tokenService.HashRefreshToken(refreshTokenValue), DateTime.UtcNow.AddDays(RefreshTokenExpiryDays));
             await _refreshTokenRepository.AddAsync(refreshToken);
             await _unitOfWork.SaveChangesAsync();
 

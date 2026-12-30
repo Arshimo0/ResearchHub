@@ -8,7 +8,7 @@ namespace ResearchHub.Application.Common
 {
     public interface IRefreshTokenRepository
     {
-        Task<RefreshToken?> GetByTokenAsync(string token);
+        Task<RefreshToken?> GetByTokenHashAsync(string tokenHash);
         Task AddAsync(RefreshToken refreshToken);
     }
 }

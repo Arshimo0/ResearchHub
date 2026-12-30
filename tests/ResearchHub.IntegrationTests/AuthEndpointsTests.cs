@@ -6,15 +6,21 @@ using System.Net;
 using System.Net.Http.Json;
 using ResearchHub.Application.Auth;
 using Xunit;
-
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using ResearchHub.Infrastructure.Persistence;
 namespace ResearchHub.IntegrationTests
 {
     public class AuthEndpointsTests : IClassFixture<CustomWebApplicationFactory>
     {
+        private readonly CustomWebApplicationFactory _factory;
         private readonly HttpClient _client;
 
         public AuthEndpointsTests(CustomWebApplicationFactory factory)
         {
+            _factory = factory;
             _client = factory.CreateClient();
         }
         private async Task<AuthResult> RegisterAsync(string email)
@@ -121,6 +127,22 @@ namespace ResearchHub.IntegrationTests
             Assert.Contains("Password must be at least 8 characters.", body);
             Assert.DoesNotContain("must not be empty", body);
             Assert.DoesNotContain("You entered", body);
+        }
+            [Fact]
+        public async Task RefreshTokens_AreStoredHashed_NeverAsIssued()
+        {
+            var session = await RegisterAsync("hashed1@example.com");
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ResearchHubDbContext>();
+            var stored = await db.RefreshTokens
+                .Where(t => t.UserId == session.User.Id)
+                .Select(t => t.TokenHash)
+                .ToListAsync();
+
+            var expected = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(session.RefreshToken)));
+            Assert.Equal(new[] { expected }, stored);
+            Assert.DoesNotContain(session.RefreshToken, stored);
         }
     }
 }

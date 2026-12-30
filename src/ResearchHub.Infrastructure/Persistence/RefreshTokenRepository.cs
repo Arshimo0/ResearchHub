@@ -17,8 +17,8 @@ namespace ResearchHub.Infrastructure.Persistence
             _dbContext = dbContext;
         }
 
-        public Task<RefreshToken?> GetByTokenAsync(string token) =>
-            _dbContext.RefreshTokens.SingleOrDefaultAsync(r => r.Token == token);
+        public Task<RefreshToken?> GetByTokenHashAsync(string tokenHash) =>
+            _dbContext.RefreshTokens.SingleOrDefaultAsync(r => r.TokenHash == tokenHash);
 
         public Task AddAsync(RefreshToken refreshToken)
         {

@@ -33,6 +33,10 @@ public class AuthServiceTests
         _tokenService
             .Setup(t => t.GenerateRefreshToken())
             .Returns("fake-refresh-token");
+
+        _tokenService
+            .Setup(t => t.HashRefreshToken(It.IsAny<string>()))
+            .Returns((string token) => $"hash:{token}");
     }
 
     [Fact]
@@ -98,7 +102,7 @@ public class AuthServiceTests
         var user = new User("test@example.com", "Test User", "hash");
         var storedToken = new RefreshToken(user.Id, "old-refresh-token", DateTime.UtcNow.AddDays(1));
 
-        _refreshTokenRepository.Setup(r => r.GetByTokenAsync("old-refresh-token")).ReturnsAsync(storedToken);
+        _refreshTokenRepository.Setup(r => r.GetByTokenHashAsync("hash:old-refresh-token")).ReturnsAsync(storedToken);
         _userRepository.Setup(r => r.GetByIdAsync(user.Id)).ReturnsAsync(user);
 
         var result = await _sut.RefreshAsync("old-refresh-token");
@@ -111,7 +115,7 @@ public class AuthServiceTests
     public async Task RefreshAsync_ExpiredToken_ThrowsUnauthorizedAccessException()
     {
         var expiredToken = new RefreshToken(Guid.NewGuid(), "expired-token", DateTime.UtcNow.AddDays(-1));
-        _refreshTokenRepository.Setup(r => r.GetByTokenAsync("expired-token")).ReturnsAsync(expiredToken);
+        _refreshTokenRepository.Setup(r => r.GetByTokenHashAsync("hash:expired-token")).ReturnsAsync(expiredToken);
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             _sut.RefreshAsync("expired-token"));
@@ -120,7 +124,7 @@ public class AuthServiceTests
     [Fact]
     public async Task RefreshAsync_UnknownToken_ThrowsUnauthorizedAccessException()
     {
-        _refreshTokenRepository.Setup(r => r.GetByTokenAsync(It.IsAny<string>())).ReturnsAsync((RefreshToken?)null);
+        _refreshTokenRepository.Setup(r => r.GetByTokenHashAsync(It.IsAny<string>())).ReturnsAsync((RefreshToken?)null);
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             _sut.RefreshAsync("nonexistent-token"));
@@ -161,7 +165,7 @@ public class AuthServiceTests
     public async Task LogoutAsync_ActiveToken_RevokesItAndSaves()
     {
         var token = new RefreshToken(Guid.NewGuid(), "live-token", DateTime.UtcNow.AddDays(1));
-        _refreshTokenRepository.Setup(r => r.GetByTokenAsync("live-token")).ReturnsAsync(token);
+        _refreshTokenRepository.Setup(r => r.GetByTokenHashAsync("hash:live-token")).ReturnsAsync(token);
 
         await _sut.LogoutAsync("live-token");
 
@@ -172,7 +176,7 @@ public class AuthServiceTests
     [Fact]
     public async Task LogoutAsync_UnknownToken_DoesNothing()
     {
-        _refreshTokenRepository.Setup(r => r.GetByTokenAsync(It.IsAny<string>())).ReturnsAsync((RefreshToken?)null);
+        _refreshTokenRepository.Setup(r => r.GetByTokenHashAsync(It.IsAny<string>())).ReturnsAsync((RefreshToken?)null);
 
         await _sut.LogoutAsync("never-issued");
 
@@ -184,10 +188,28 @@ public class AuthServiceTests
     {
         var token = new RefreshToken(Guid.NewGuid(), "used-token", DateTime.UtcNow.AddDays(1));
         token.Revoke();
-        _refreshTokenRepository.Setup(r => r.GetByTokenAsync("used-token")).ReturnsAsync(token);
+        _refreshTokenRepository.Setup(r => r.GetByTokenHashAsync("hash:used-token")).ReturnsAsync(token);
 
         await _sut.LogoutAsync("used-token");
 
         _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Never);
+    }
+
+        [Fact]
+    public async Task LoginAsync_StoresOnlyTheHashOfTheRefreshToken()
+    {
+        var user = new User("test@example.com", "Test User", "correct-hash");
+        _userRepository.Setup(r => r.GetByEmailAsync(It.IsAny<string>())).ReturnsAsync(user);
+        _passwordHasher.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>())).Returns(true);
+        RefreshToken? stored = null;
+        _refreshTokenRepository
+            .Setup(r => r.AddAsync(It.IsAny<RefreshToken>()))
+            .Callback<RefreshToken>(t => stored = t)
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.LoginAsync(new LoginRequest("test@example.com", "correct-password"));
+
+        Assert.Equal("fake-refresh-token", result.RefreshToken);
+        Assert.Equal("hash:fake-refresh-token", stored!.TokenHash);
     }
 }

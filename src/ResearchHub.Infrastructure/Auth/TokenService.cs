@@ -48,5 +48,7 @@ namespace ResearchHub.Infrastructure.Auth
             var randomBytes = RandomNumberGenerator.GetBytes(64);
             return Convert.ToBase64String(randomBytes);
         }
+        public string HashRefreshToken(string token) =>
+            Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(token)));
     }
 }
