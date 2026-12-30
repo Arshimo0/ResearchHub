@@ -4,6 +4,9 @@ All notable changes to ResearchHub. The format follows [Keep a Changelog](https:
 
 ## [Unreleased] (heading toward 0.2.0)
 
+### Security
+- Refresh tokens are stored as SHA-256 hashes, so a leaked database does not reveal usable tokens. Existing sessions keep working.
+
 ### Added
 - React + TypeScript web app in `client/`: sign up and log in, projects, papers with filters and search, notes, and tasks.
 - `GET /api/projects/{id}/tags`: a project's tags with paper counts.

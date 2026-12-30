@@ -69,7 +69,7 @@ erDiagram
     RefreshTokens {
         guid Id PK
         guid UserId FK
-        string Token
+        string TokenHash
     }
 ```
 
@@ -181,7 +181,7 @@ The pure many-to-many join table between papers and tags. EF Core manages it, so
 |---|---|---|
 | Id | uniqueidentifier | Primary key |
 | UserId | uniqueidentifier | Foreign key to Users |
-| Token | nvarchar(200) | Unique. Stored as issued. |
+| TokenHash | nvarchar(200) | Unique. The SHA-256 hash (64 hex characters) of the token the client holds. The token itself is never stored. |
 | ExpiresAt | datetime2 | |
 | CreatedAt | datetime2 | |
 | RevokedAt | datetime2 | Nullable. Whether a token is active is computed in code, not stored. |
@@ -230,7 +230,7 @@ Before this was fixed, the three project foreign keys did not exist at all, and 
 | `Users (Email)` | Unique | One account per email, and fast login lookup |
 | `ProjectMembers (ProjectId, UserId)` | Unique | No duplicate memberships |
 | `Tags (ProjectId, Name)` | Unique | Tag names are unique within a project |
-| `RefreshTokens (Token)` | Unique | Fast, unambiguous token lookup |
+| `RefreshTokens (TokenHash)` | Unique | Fast, unambiguous token lookup |
 | `ResearchPapers (ProjectId)` | Non-unique | Almost every paper query filters by project |
 | `ResearchPapers (PublicationDate)` | Non-unique | Date range filtering |
 | `ResearchTasks (ProjectId)` | Non-unique | Listing a project's tasks |
@@ -264,6 +264,7 @@ These rules are enforced in code only. A direct SQL write could violate them.
 | `AddRefreshTokens` | The `RefreshTokens` table |
 | `ProjectMemberIdAssignedByDomain` | Empty. Updates the model snapshot after `ProjectMember.Id` was set to `ValueGeneratedNever`. |
 | `EnforceProjectForeignKeys` | Adds the missing foreign keys from papers, tags and tasks to projects |
+| `HashRefreshTokens` | Renames `RefreshTokens.Token` to `TokenHash` and replaces each stored token with its SHA-256 hash, so existing sessions keep working |
 
 Common commands, run from the repository root:
 

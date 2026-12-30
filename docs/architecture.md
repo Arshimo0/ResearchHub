@@ -66,7 +66,7 @@ Rules that need data an entity cannot see are not in the Domain. Whether an assi
 - **Passwords:** PBKDF2 (`Rfc2898DeriveBytes`) with SHA-256, a random 16-byte salt per password, a 32-byte hash, and 100,000 iterations. The stored string is `salt.hash.iterations`. Because the iteration count travels with the hash, it can be raised later without breaking existing passwords. Verification uses `CryptographicOperations.FixedTimeEquals` to avoid timing leaks.
 - **Login errors:** an unknown email and a wrong password return the same message, so the endpoint cannot be used to discover which emails have accounts.
 - **Access tokens:** JWT signed with HMAC-SHA256, 30 minutes by default. Claims are the user id (`sub`), email, role (`ClaimTypes.Role`) and a unique `jti`. The server validates issuer, audience, signature and lifetime, with zero clock skew.
-- **Refresh tokens:** 64 random bytes, base64 encoded, stored in the database with a 7-day expiry. They are opaque rather than JWTs, because they only need to be unguessable and look-up-able. Each refresh **revokes the old token and issues a new one**, so a refresh token is single-use. Logout revokes the presented token. Access tokens are stateless and are not checked against the database, so one issued before logout stays valid until it expires.
+- **Refresh tokens:** 64 random bytes, base64 encoded, stored in the database only as a SHA-256 hash, with a 7-day expiry (a plain fast hash is enough for 512 bits of randomness), so a leaked database does not reveal usable tokens. They are opaque rather than JWTs, because they only need to be unguessable and look-up-able. Each refresh **revokes the old token and issues a new one**, so a refresh token is single-use. Logout revokes the presented token. Access tokens are stateless and are not checked against the database, so one issued before logout stays valid until it expires.
 - **Secrets:** the connection string and JWT settings come from User Secrets or environment variables. Nothing sensitive is committed. The CI workflow uses throwaway values.
 - **Responses never contain** password hashes, and 500 responses never contain exception text.
 - **Rate limiting** uses ASP.NET Core's built-in limiter: a per-client limit on every endpoint, and stricter ones on login, registration (per IP address) and user lookup (per user). Limits are configuration. Rejections use the standard error shape, with `Retry-After`, and carry CORS headers so a browser can read them.
@@ -134,7 +134,7 @@ Two further points:
 
 These are known and deliberately deferred:
 
-- Refresh tokens are stored as issued. Hashing them at rest and detecting reuse of a revoked token would be the next security step.
+- A revoked refresh token that is presented again is rejected, but is not treated as a sign of theft (reuse detection). Hashing them at rest and detecting reuse of a revoked token would be the next security step.
 - The PBKDF2 iteration count (100,000) is below current OWASP guidance for SHA-256. It can be raised without invalidating existing passwords, but there is no automatic rehash on login yet.
 - Behind a reverse proxy the client address is the proxy's, so every visitor would share one rate-limit budget. Deployment must enable forwarded headers first.
 - Dedicated exception types, so broad framework exceptions are not mapped to client-facing statuses.
