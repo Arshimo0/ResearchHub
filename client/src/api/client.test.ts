@@ -239,6 +239,56 @@ describe('session refresh', () => {
     expect(error.message).toBe('Invalid email or password.')
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
+
+    it('tries a newer refresh token stored by another tab before ending the session', async () => {
+    tokenStore.setTokens('old-access', 'old-refresh')
+    const refreshBodies: string[] = []
+
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      if (String(input).endsWith('/api/auth/refresh')) {
+        refreshBodies.push(String(init?.body))
+
+        if (refreshBodies.length === 1) {
+          // Meanwhile another tab rotated the token and stored its replacement.
+          localStorage.setItem('researchhub.refreshToken', 'newer-refresh')
+          return unauthorized()
+        }
+
+        return json(authResult('fresh-access', 'fresh-refresh'))
+      }
+
+      const headers = (init?.headers ?? {}) as Record<string, string>
+      return headers.Authorization === 'Bearer fresh-access' ? json({ ok: true }) : unauthorized()
+    })
+
+    const result = await request<{ ok: boolean }>('/api/projects')
+
+    expect(result).toEqual({ ok: true })
+    expect(refreshBodies).toEqual([
+      JSON.stringify({ refreshToken: 'old-refresh' }),
+      JSON.stringify({ refreshToken: 'newer-refresh' }),
+    ])
+    expect(tokenStore.getRefreshToken()).toBe('fresh-refresh')
+  })
+
+  it('does not chase newer tokens forever', async () => {
+    tokenStore.setTokens('access', 'token-0')
+    let refreshes = 0
+
+    fetchMock.mockImplementation(async (input: unknown) => {
+      if (String(input).endsWith('/api/auth/refresh')) {
+        refreshes++
+        localStorage.setItem('researchhub.refreshToken', `token-${refreshes}`)
+      }
+      return unauthorized()
+    })
+
+    const error = await failure(request('/api/projects'))
+
+    expect(error.status).toBe(401)
+    expect(refreshes).toBe(2)
+    expect(tokenStore.getRefreshToken()).toBeNull()
+  })
 })
 
 describe('errorMessage', () => {

@@ -19,7 +19,7 @@ namespace ResearchHub.Application.Auth
         private readonly ITokenService _tokenService;
         private readonly IValidator<RegisterRequest> _registerValidator;
         private readonly IValidator<LoginRequest> _loginValidator;
-
+        private readonly RefreshTokenPolicy _refreshTokenPolicy;
         public AuthService(
             IUserRepository userRepository,
             IRefreshTokenRepository refreshTokenRepository,
@@ -27,7 +27,8 @@ namespace ResearchHub.Application.Auth
             IPasswordHasher passwordHasher,
             ITokenService tokenService,
             IValidator<RegisterRequest> registerValidator,
-            IValidator<LoginRequest> loginValidator)
+            IValidator<LoginRequest> loginValidator,
+            RefreshTokenPolicy refreshTokenPolicy)
         {
             _userRepository = userRepository;
             _refreshTokenRepository = refreshTokenRepository;
@@ -36,6 +37,7 @@ namespace ResearchHub.Application.Auth
             _tokenService = tokenService;
             _registerValidator = registerValidator;
             _loginValidator = loginValidator;
+            _refreshTokenPolicy = refreshTokenPolicy;
         }
 
         public async Task<AuthResult> RegisterAsync(RegisterRequest request)
@@ -67,7 +69,21 @@ namespace ResearchHub.Application.Auth
         public async Task<AuthResult> RefreshAsync(string refreshToken)
         {
             var storedToken = await _refreshTokenRepository.GetByTokenHashAsync(_tokenService.HashRefreshToken(refreshToken));
-            if (storedToken is null || !storedToken.IsActive)
+            if (storedToken is null)
+                throw new UnauthorizedAccessException("Invalid or expired refresh token.");
+
+            if (storedToken.RevokedAt is { } revokedAt)
+            {
+                // A token is single use. Presenting a revoked one is either two tabs racing, right after the
+                // rotation, or a sign that a copy of the token exists somewhere else. Past the grace period,
+                // assume the worst and end every session of this user.
+                if (DateTime.UtcNow - revokedAt >= _refreshTokenPolicy.ReuseGracePeriod)
+                    await RevokeAllSessionsAsync(storedToken.UserId);
+
+                throw new UnauthorizedAccessException("Invalid or expired refresh token.");
+            }
+
+            if (!storedToken.IsActive)
                 throw new UnauthorizedAccessException("Invalid or expired refresh token.");
 
             var user = await _userRepository.GetByIdAsync(storedToken.UserId)
@@ -76,6 +92,18 @@ namespace ResearchHub.Application.Auth
             storedToken.Revoke();
 
             return await IssueTokensAsync(user);
+        }
+
+        private async Task RevokeAllSessionsAsync(Guid userId)
+        {
+            var active = await _refreshTokenRepository.GetActiveByUserIdAsync(userId);
+            if (active.Count == 0)
+                return;
+
+            foreach (var token in active)
+                token.Revoke();
+
+            await _unitOfWork.SaveChangesAsync();
         }
         public async Task LogoutAsync(string refreshToken)
         {

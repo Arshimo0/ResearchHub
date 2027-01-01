@@ -24,6 +24,10 @@ namespace ResearchHub.Infrastructure.Persistence
         {
             _dbContext.RefreshTokens.Add(refreshToken);
             return Task.CompletedTask;
-    }
+        }
+        public async Task<IReadOnlyList<RefreshToken>> GetActiveByUserIdAsync(Guid userId) =>
+            await _dbContext.RefreshTokens
+                .Where(r => r.UserId == userId && r.RevokedAt == null && r.ExpiresAt > DateTime.UtcNow)
+                .ToListAsync();
     }
 }

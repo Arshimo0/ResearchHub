@@ -24,7 +24,8 @@ public class AuthServiceTests
             _passwordHasher.Object,
             _tokenService.Object,
             new RegisterRequestValidator(),
-            new LoginRequestValidator());
+            new LoginRequestValidator(),
+            new RefreshTokenPolicy(TimeSpan.FromSeconds(10)));
 
         _tokenService
             .Setup(t => t.GenerateAccessToken(It.IsAny<User>()))
@@ -211,5 +212,61 @@ public class AuthServiceTests
 
         Assert.Equal("fake-refresh-token", result.RefreshToken);
         Assert.Equal("hash:fake-refresh-token", stored!.TokenHash);
+    }
+        private AuthService SutWithGracePeriod(TimeSpan grace) => new(
+        _userRepository.Object,
+        _refreshTokenRepository.Object,
+        _unitOfWork.Object,
+        _passwordHasher.Object,
+        _tokenService.Object,
+        new RegisterRequestValidator(),
+        new LoginRequestValidator(),
+        new RefreshTokenPolicy(grace));
+
+    [Fact]
+    public async Task RefreshAsync_ReplayingARevokedTokenAfterTheGracePeriod_EndsEveryActiveSessionOfThatUser()
+    {
+        var userId = Guid.NewGuid();
+        var replayed = new RefreshToken(userId, "hash:stolen", DateTime.UtcNow.AddDays(1));
+        replayed.Revoke();
+        var phone = new RefreshToken(userId, "hash:phone", DateTime.UtcNow.AddDays(1));
+        var laptop = new RefreshToken(userId, "hash:laptop", DateTime.UtcNow.AddDays(1));
+        _refreshTokenRepository.Setup(r => r.GetByTokenHashAsync("hash:stolen")).ReturnsAsync(replayed);
+        _refreshTokenRepository
+            .Setup(r => r.GetActiveByUserIdAsync(userId))
+            .ReturnsAsync(new List<RefreshToken> { phone, laptop });
+        var sut = SutWithGracePeriod(TimeSpan.Zero);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => sut.RefreshAsync("stolen"));
+
+        Assert.False(phone.IsActive);
+        Assert.False(laptop.IsActive);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ReplayingARevokedTokenWithinTheGracePeriod_IsRejectedWithoutEndingOtherSessions()
+    {
+        var replayed = new RefreshToken(Guid.NewGuid(), "hash:just-used", DateTime.UtcNow.AddDays(1));
+        replayed.Revoke();
+        _refreshTokenRepository.Setup(r => r.GetByTokenHashAsync("hash:just-used")).ReturnsAsync(replayed);
+        var sut = SutWithGracePeriod(TimeSpan.FromHours(1));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => sut.RefreshAsync("just-used"));
+
+        _refreshTokenRepository.Verify(r => r.GetActiveByUserIdAsync(It.IsAny<Guid>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ExpiredTokenThatWasNeverRevoked_IsNotTreatedAsReuse()
+    {
+        var expired = new RefreshToken(Guid.NewGuid(), "hash:old", DateTime.UtcNow.AddDays(-1));
+        _refreshTokenRepository.Setup(r => r.GetByTokenHashAsync("hash:old")).ReturnsAsync(expired);
+        var sut = SutWithGracePeriod(TimeSpan.Zero);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => sut.RefreshAsync("old"));
+
+        _refreshTokenRepository.Verify(r => r.GetActiveByUserIdAsync(It.IsAny<Guid>()), Times.Never);
     }
 }

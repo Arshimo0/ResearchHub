@@ -10,5 +10,6 @@ namespace ResearchHub.Application.Common
     {
         Task<RefreshToken?> GetByTokenHashAsync(string tokenHash);
         Task AddAsync(RefreshToken refreshToken);
+        Task<IReadOnlyList<RefreshToken>> GetActiveByUserIdAsync(Guid userId);
     }
 }

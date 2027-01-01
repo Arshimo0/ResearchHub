@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ResearchHub.API.Configuration;
+using Microsoft.Extensions.Options;
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -33,7 +34,9 @@ builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
-
+builder.Services.AddOptions<RefreshTokenSettings>().BindConfiguration("RefreshTokens");
+builder.Services.AddSingleton(sp =>
+    new RefreshTokenPolicy(TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<RefreshTokenSettings>>().Value.ReuseGraceSeconds)));
 // JWT Bearer authentication
 var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>()
     ?? throw new InvalidOperationException("Jwt configuration section is missing.");

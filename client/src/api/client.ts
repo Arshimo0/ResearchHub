@@ -42,7 +42,7 @@ function refreshSession(): Promise<boolean> {
   return refreshInFlight
 }
 
-async function doRefresh(): Promise<boolean> {
+async function doRefresh(retriesLeft = 1): Promise<boolean> {
   const refreshToken = tokenStore.getRefreshToken()
   if (!refreshToken) return false
 
@@ -58,7 +58,14 @@ async function doRefresh(): Promise<boolean> {
   }
 
   // Only a definite rejection ends the session. A 500 must not log anyone out.
-  if (response.status === 400 || response.status === 401) tokenStore.clear()
+  if (response.status === 400 || response.status === 401) {
+    // Another tab may have rotated the token while this request was in flight. The stored token is then
+    // newer and still valid, so try that one before giving up on the session.
+    const current = tokenStore.getRefreshToken()
+    if (current && current !== refreshToken && retriesLeft > 0) return doRefresh(retriesLeft - 1)
+
+    tokenStore.clear()
+  }
   if (!response.ok) return false
 
   const auth = (await response.json()) as AuthResult

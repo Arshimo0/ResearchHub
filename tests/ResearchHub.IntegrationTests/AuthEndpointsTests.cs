@@ -144,5 +144,22 @@ namespace ResearchHub.IntegrationTests
             Assert.Equal(new[] { expected }, stored);
             Assert.DoesNotContain(session.RefreshToken, stored);
         }
+        
+        [Fact]
+        public async Task ReplayingATokenJustAfterItWasUsed_IsRejectedButKeepsTheOtherSessionsAlive()
+        {
+            var phone = await RegisterAsync("reuse1@example.com");
+            var laptop = await LoginAsync("reuse1@example.com");
+
+            var rotated = await RefreshAsync(phone.RefreshToken);
+            Assert.Equal(HttpStatusCode.OK, rotated.StatusCode);
+            var successor = (await rotated.Content.ReadJsonAsync<AuthResult>())!;
+
+            // Two browser tabs racing look like this: the same token arrives a moment later.
+            Assert.Equal(HttpStatusCode.Unauthorized, (await RefreshAsync(phone.RefreshToken)).StatusCode);
+
+            Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(laptop.RefreshToken)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(successor.RefreshToken)).StatusCode);
+        }
     }
 }
