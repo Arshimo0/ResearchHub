@@ -84,7 +84,7 @@ The limits are set under `RateLimiting` in `appsettings.json`.
 
 **Login** body: `email`, `password` (both required). Wrong email and wrong password return the same `401`.
 
-**Refresh** body: `{ "refreshToken": "..." }`. Refresh tokens are single use. A successful refresh returns a new pair and revokes the old token, and reusing an old token returns `401`.
+**Refresh** body: `{ "refreshToken": "..." }`. Refresh tokens are single use. A successful refresh returns a new pair and revokes the old token, and reusing an old token returns `401`. If a token that was already used (or logged out) is presented again more than 10 seconds later, it is treated as stolen: the request fails and every active session of that user is ended, so they must log in again.
 
 **Logout** body: `{ "refreshToken": "..." }`. It revokes that refresh token, so it can no longer renew a session. It always answers `204`, even for an unknown or already-revoked token, so it cannot be used to discover which tokens exist. The user's other sessions are not affected. An access token that was already issued stays valid until it expires (30 minutes by default), because access tokens are not checked against the database.
 
