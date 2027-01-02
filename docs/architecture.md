@@ -63,7 +63,7 @@ Rules that need data an entity cannot see are not in the Domain. Whether an assi
 
 ## 5. Authentication and security
 
-- **Passwords:** PBKDF2 (`Rfc2898DeriveBytes`) with SHA-256, a random 16-byte salt per password, a 32-byte hash, and 100,000 iterations. The stored string is `salt.hash.iterations`. Because the iteration count travels with the hash, it can be raised later without breaking existing passwords. Verification uses `CryptographicOperations.FixedTimeEquals` to avoid timing leaks.
+- **Passwords:** PBKDF2 (`Rfc2898DeriveBytes`) with SHA-256, a random 16-byte salt per password, a 32-byte hash, and 600,000 iterations (a setting). The stored string is `salt.hash.iterations`. Because the iteration count travels with the hash, it can be raised later without breaking existing passwords. Verification uses `CryptographicOperations.FixedTimeEquals` to avoid timing leaks. A hash made with fewer iterations is upgraded at the user's next successful login, when the plain password is at hand.
 - **Login errors:** an unknown email and a wrong password return the same message, so the endpoint cannot be used to discover which emails have accounts.
 - **Access tokens:** JWT signed with HMAC-SHA256, 30 minutes by default. Claims are the user id (`sub`), email, role (`ClaimTypes.Role`) and a unique `jti`. The server validates issuer, audience, signature and lifetime, with zero clock skew.
 - **Refresh tokens:** 64 random bytes, base64 encoded, stored in the database only as a SHA-256 hash, with a 7-day expiry (a plain fast hash is enough for 512 bits of randomness), so a leaked database does not reveal usable tokens. They are opaque rather than JWTs, because they only need to be unguessable and look-up-able. Each refresh **revokes the old token and issues a new one**, so a refresh token is single-use. Logout revokes the presented token. Access tokens are stateless and are not checked against the database, so one issued before logout stays valid until it expires. Presenting a token that was already used (or logged out) after a short grace period (10 seconds by default) is treated as theft, and every active session of that user is ended. Inside the grace period, the replay is only rejected, because two browser tabs refreshing at the same moment look the same. The web app handles that race by retrying once with a newer token another tab may have stored.
@@ -118,7 +118,7 @@ Two further points:
 | Layered architecture | One project | Real rules worth isolating and testing | Never for this scale |
 | Service per feature area, purpose-built repositories | MediatR, CQRS, generic repository | Nothing needs a pipeline or a generic abstraction yet | Cross-cutting behaviour (audit, caching) wanted around every use case |
 | Custom authentication | ASP.NET Core Identity | Narrow needs, small parts that are fully understood and tested | Lockout, MFA or external login providers are needed |
-| PBKDF2 from the framework | BCrypt or Argon2 package | No extra dependency | A package-based hasher is preferred, or the iteration count needs a rehash-on-login upgrade |
+| PBKDF2 from the framework | BCrypt or Argon2 package | No extra dependency | A package-based hasher is preferred |
 | Opaque, rotating refresh tokens in the database | JWT refresh tokens | Revocable and simple | Token reuse detection is added |
 | Manual `Ensure*` authorization checks | Policy and handler-based authorization | Rules are few and readable in place | Rules multiply or repeat across more resources |
 | Plain `Guid` ids | Typed id wrappers per entity | Tried first, judged too much boilerplate | Swapped-argument bugs appear |
@@ -135,7 +135,7 @@ Two further points:
 These are known and deliberately deferred:
 
 - Reuse detection cannot tell two tabs racing from a thief inside the grace period. A tab whose refresh request arrives before the other tab has stored its new token can still be signed out.
-- The PBKDF2 iteration count (100,000) is below current OWASP guidance for SHA-256. It can be raised without invalidating existing passwords, but there is no automatic rehash on login yet.
+- Login for an unknown email skips password hashing, so it answers faster than a wrong password for a real account. That timing difference can reveal which emails are registered. Verifying against a dummy hash would even it out, and the login rate limit narrows the opportunity.
 - Behind a reverse proxy the client address is the proxy's, so every visitor would share one rate-limit budget. Deployment must enable forwarded headers first.
 - Dedicated exception types, so broad framework exceptions are not mapped to client-facing statuses.
 - Full-text search and pagination.

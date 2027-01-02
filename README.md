@@ -120,6 +120,7 @@ The console prints the address. In development, Swagger UI is at `/swagger`.
 | `Jwt:AccessTokenExpiryMinutes` | Access token lifetime |
 | `Cors:AllowedOrigins` | Browser origins allowed to call the API (in `appsettings.json`) |
 | `RefreshTokens:ReuseGraceSeconds` | Seconds after a refresh token is used during which a replay is only rejected, not treated as theft (default 10) |
+| `PasswordHashing:Iterations` | PBKDF2 iterations for new password hashes (default 600000). Older hashes are upgraded at the next login. |
 
 Any key can also be supplied as an environment variable, with `__` in place of `:` (for example `Jwt__Secret`). The CI workflow does this.
 
