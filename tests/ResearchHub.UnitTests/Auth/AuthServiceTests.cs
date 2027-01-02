@@ -269,4 +269,45 @@ public class AuthServiceTests
 
         _refreshTokenRepository.Verify(r => r.GetActiveByUserIdAsync(It.IsAny<Guid>()), Times.Never);
     }
+    [Fact]
+    public async Task LoginAsync_WithAnOutdatedHash_UpgradesItTogetherWithTheNewTokens()
+    {
+        var user = new User("test@example.com", "Test User", "old-hash");
+        _userRepository.Setup(r => r.GetByEmailAsync(It.IsAny<string>())).ReturnsAsync(user);
+        _passwordHasher.Setup(h => h.Verify("correct-password", "old-hash")).Returns(true);
+        _passwordHasher.Setup(h => h.NeedsRehash("old-hash")).Returns(true);
+        _passwordHasher.Setup(h => h.Hash("correct-password")).Returns("new-hash");
+
+        await _sut.LoginAsync(new LoginRequest("test@example.com", "correct-password"));
+
+        Assert.Equal("new-hash", user.PasswordHash);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WithAnUpToDateHash_LeavesItAlone()
+    {
+        var user = new User("test@example.com", "Test User", "current-hash");
+        _userRepository.Setup(r => r.GetByEmailAsync(It.IsAny<string>())).ReturnsAsync(user);
+        _passwordHasher.Setup(h => h.Verify("correct-password", "current-hash")).Returns(true);
+
+        await _sut.LoginAsync(new LoginRequest("test@example.com", "correct-password"));
+
+        Assert.Equal("current-hash", user.PasswordHash);
+        _passwordHasher.Verify(h => h.Hash(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LoginAsync_WithAWrongPassword_NeverConsidersARehash()
+    {
+        var user = new User("test@example.com", "Test User", "old-hash");
+        _userRepository.Setup(r => r.GetByEmailAsync(It.IsAny<string>())).ReturnsAsync(user);
+        _passwordHasher.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>())).Returns(false);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            _sut.LoginAsync(new LoginRequest("test@example.com", "wrong-password")));
+
+        _passwordHasher.Verify(h => h.NeedsRehash(It.IsAny<string>()), Times.Never);
+        Assert.Equal("old-hash", user.PasswordHash);
+    }
 }

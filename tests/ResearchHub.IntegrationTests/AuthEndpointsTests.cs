@@ -11,6 +11,9 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ResearchHub.Infrastructure.Persistence;
+using Microsoft.Extensions.Options;
+using ResearchHub.Domain.Entities;
+using ResearchHub.Infrastructure.Auth;
 namespace ResearchHub.IntegrationTests
 {
     public class AuthEndpointsTests : IClassFixture<CustomWebApplicationFactory>
@@ -160,6 +163,47 @@ namespace ResearchHub.IntegrationTests
 
             Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(laptop.RefreshToken)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(successor.RefreshToken)).StatusCode);
+        }
+        private async Task AddUserWithWeakHashAsync(string email, string password)
+        {
+            var weak = new PasswordHasher(Options.Create(new PasswordHashingSettings { Iterations = 1000 }));
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ResearchHubDbContext>();
+            db.Users.Add(new User(email, "Old Account", weak.Hash(password)));
+            await db.SaveChangesAsync();
+        }
+
+        private async Task<string> StoredHashAsync(string email)
+        {
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ResearchHubDbContext>();
+            return await db.Users.Where(u => u.Email == email).Select(u => u.PasswordHash).SingleAsync();
+        }
+
+        [Fact]
+        public async Task LoggingIn_UpgradesAHashMadeWithFewerIterations_AndTheSamePasswordStillWorks()
+        {
+            await AddUserWithWeakHashAsync("upgrade1@example.com", "SecurePass123!");
+            Assert.EndsWith(".1000", await StoredHashAsync("upgrade1@example.com"));
+
+            var first = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("upgrade1@example.com", "SecurePass123!"));
+            Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+            Assert.EndsWith(".2000", await StoredHashAsync("upgrade1@example.com"));
+
+            var second = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("upgrade1@example.com", "SecurePass123!"));
+            Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        }
+
+        [Fact]
+        public async Task AWrongPassword_NeverUpgradesTheHash()
+        {
+            await AddUserWithWeakHashAsync("upgrade2@example.com", "SecurePass123!");
+
+            var response = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest("upgrade2@example.com", "WrongPass123!"));
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.EndsWith(".1000", await StoredHashAsync("upgrade2@example.com"));
         }
     }
 }

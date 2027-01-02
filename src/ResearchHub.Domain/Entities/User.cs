@@ -40,6 +40,13 @@ public class User
 
         DisplayName = displayName.Trim();
     }
+    public void ChangePasswordHash(string passwordHash)
+    {
+        if (string.IsNullOrWhiteSpace(passwordHash))
+            throw new ArgumentException("Password hash cannot be empty.", nameof(passwordHash));
+
+        PasswordHash = passwordHash;
+    }
 
     public void PromoteToAdmin()
     {

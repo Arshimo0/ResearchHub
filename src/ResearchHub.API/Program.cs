@@ -37,6 +37,7 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddOptions<RefreshTokenSettings>().BindConfiguration("RefreshTokens");
 builder.Services.AddSingleton(sp =>
     new RefreshTokenPolicy(TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<RefreshTokenSettings>>().Value.ReuseGraceSeconds)));
+builder.Services.AddOptions<PasswordHashingSettings>().BindConfiguration("PasswordHashing");
 // JWT Bearer authentication
 var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>()
     ?? throw new InvalidOperationException("Jwt configuration section is missing.");

@@ -49,5 +49,26 @@ namespace ResearchHub.UnitTests.Entities
             user.PromoteToAdmin();
             Assert.Equal(Domain.Enums.PlatformRole.Admin, user.PlatformRole);
         }
+        
+        [Fact]
+        public void ChangePasswordHash_ReplacesTheHash()
+        {
+            var user = new User("test@example.com", "Test User", "old-hash");
+
+            user.ChangePasswordHash("new-hash");
+
+            Assert.Equal("new-hash", user.PasswordHash);
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        public void ChangePasswordHash_WithAnEmptyHash_ThrowsAndKeepsTheOldOne(string hash)
+        {
+            var user = new User("test@example.com", "Test User", "old-hash");
+
+            Assert.Throws<ArgumentException>(() => user.ChangePasswordHash(hash));
+            Assert.Equal("old-hash", user.PasswordHash);
+        }
     }
 }

@@ -59,9 +59,15 @@ namespace ResearchHub.Application.Auth
         public async Task<AuthResult> LoginAsync(LoginRequest request)
         {
             await _loginValidator.ValidateOrThrowAsync(request);
+
             var user = await _userRepository.GetByEmailAsync(request.Email);
             if (user is null || !_passwordHasher.Verify(request.Password, user.PasswordHash))
                 throw new UnauthorizedAccessException("Invalid email or password.");
+
+            // The password is right, so the plain text is at hand: upgrade a hash made with fewer iterations
+            // than the current setting. It is saved together with the new tokens, in one save.
+            if (_passwordHasher.NeedsRehash(user.PasswordHash))
+                user.ChangePasswordHash(_passwordHasher.Hash(request.Password));
 
             return await IssueTokensAsync(user);
         }

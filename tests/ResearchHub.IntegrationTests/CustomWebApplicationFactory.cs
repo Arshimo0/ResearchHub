@@ -30,7 +30,8 @@ namespace ResearchHub.IntegrationTests
                     ["RateLimiting:WindowSeconds"] = "60",
                     ["RateLimiting:CredentialsPermitLimit"] = "100000",
                     ["RateLimiting:LookupPermitLimit"] = "100000",
-                    ["RateLimiting:GlobalPermitLimit"] = "100000"
+                    ["RateLimiting:GlobalPermitLimit"] = "100000",
+                    ["PasswordHashing:Iterations"] = "2000",
                 });
             });
 
